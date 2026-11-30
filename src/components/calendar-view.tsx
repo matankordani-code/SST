@@ -192,7 +192,7 @@ function TimeGrid({
       <div className={single ? "" : "min-w-[680px]"}>
         {/* Day headers */}
         <div className="sticky top-0 z-10 flex border-b border-line bg-card">
-          <div className="w-12 shrink-0" />
+          <div className="sticky start-0 z-[6] w-12 shrink-0 bg-card" />
           {dayList.map((d) => (
             <Link
               key={d}
@@ -211,9 +211,9 @@ function TimeGrid({
 
         <div className="flex" style={{ height }}>
           {/* Hours */}
-          <div className="relative w-12 shrink-0">
+          <div className="sticky start-0 z-[6] w-12 shrink-0 border-e border-line bg-white">
             {hours.map((h, i) => (
-              <span key={h} className="absolute inset-x-0 -translate-y-1/2 text-center text-[11px] tabular-nums text-muted" style={{ top: i * HOUR_PX }} dir="ltr">
+              <span key={h} className="absolute inset-x-0 block -translate-y-1/2 text-center text-[11px] tabular-nums text-muted" style={{ top: i * HOUR_PX }} dir="ltr">
                 {i > 0 ? `${String(h).padStart(2, "0")}:00` : ""}
               </span>
             ))}
@@ -246,7 +246,7 @@ function TimeGrid({
                 }}
                 role="presentation"
               >
-                {d === today && <NowLine startH={startH} />}
+                {d === today && <NowLine startH={startH} height={height} />}
                 {dayEvents.map((ev) => {
                   const { lane, lanes: n } = lanes.get(ev.id) ?? { lane: 0, lanes: 1 };
                   const top = ((mins(ev.time) - startH * 60) / 60) * HOUR_PX;
@@ -272,10 +272,8 @@ function TimeGrid({
                         {ev.status === "held" ? "✓ " : ""}
                         {ev.title}
                       </span>
-                      <span className="block truncate opacity-90" dir="ltr">
-                        {ev.time}
-                        {ev.sub && h > 40 ? <bdi dir="rtl"> · {ev.sub}</bdi> : null}
-                      </span>
+                      <span className="block tabular-nums opacity-90">{ev.time}</span>
+                      {ev.sub && h > 56 && <span className="block truncate opacity-90">{ev.sub}</span>}
                     </button>
                   );
                 })}
@@ -288,7 +286,7 @@ function TimeGrid({
   );
 }
 
-function NowLine({ startH }: { startH: number }) {
+function NowLine({ startH, height }: { startH: number; height: number }) {
   const [top, setTop] = useState<number | null>(null);
   useEffect(() => {
     const set = () => {
@@ -299,7 +297,7 @@ function NowLine({ startH }: { startH: number }) {
     const id = setInterval(set, 60_000);
     return () => clearInterval(id);
   }, [startH]);
-  if (top === null || top < 0) return null;
+  if (top === null || top < 0 || top > height) return null;
   return <div className="pointer-events-none absolute inset-x-0 z-[5] h-0.5 bg-[#C2683F]" style={{ top }} aria-hidden="true" />;
 }
 
