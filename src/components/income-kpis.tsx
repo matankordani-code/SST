@@ -43,7 +43,7 @@ export async function IncomeKpis() {
             href={`/api/income?m=${month}`}
             className="flex min-h-10 items-center rounded-lg border border-field bg-white px-3 text-sm hover:bg-sand"
           >
-            ייצוא החודש לאקסל (לרואה החשבון)
+            ייצוא לאקסל<span className="hidden sm:inline">&nbsp;(לרואה החשבון)</span>
           </a>
           <Link href="/owner/income" className="text-sm text-primary underline">
             לכל החודשים

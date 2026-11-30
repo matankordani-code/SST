@@ -63,10 +63,16 @@ async function Content() {
 
   return (
     <AppShell profile={profile} active="/owner" greet>
-      {isOwner && <OwnerOverview />}
+      {/* Prototype order: money, the numbers, what needs action, club, charts. */}
       {profile.perms.income === 2 && <IncomeKpis />}
-      {isOwner && <OwnerAlerts />}
-      {profile.perms.club === 2 && <ClubSummary />}
+      {isOwner ? (
+        <OwnerOverview>
+          <OwnerAlerts />
+          {profile.perms.club === 2 && <ClubSummary />}
+        </OwnerOverview>
+      ) : (
+        profile.perms.club === 2 && <ClubSummary />
+      )}
       <Card title="מעקב טיפולים">
         <p className="text-[13px] text-muted">
           אתה רואה נתוני מעקב לכל מטופל. התיק האישי נפתח רק אם המטפל אישר שיתוף.
@@ -80,7 +86,50 @@ async function Content() {
             .
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Phone: one card per client. */}
+          <ul className="flex flex-col gap-2 md:hidden">
+            {clients.map((c) => {
+              const st = statusById.get(c.id);
+              const own = c.therapist_id === myId;
+              const pay =
+                c.payment_method === "single"
+                  ? `${PAYMENT_LABEL.single} · ${formatShekel(c.rate)}`
+                  : `${PAYMENT_LABEL[c.payment_method]} · ${cardStatus(cards.filter((x) => x.client_id === c.id), today)?.text ?? "אין כרטיסייה רשומה"}`;
+              return (
+                <li key={c.id} className="flex flex-col gap-2 rounded-xl border border-line bg-white/60 p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold">{c.full_name}</p>
+                      <p className="text-[13px] text-muted">{therapistName.get(c.therapist_id) ?? ""}</p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-sand px-2.5 py-1 text-[12px] tabular-nums text-primary">
+                      {heldThisMonth.get(c.id) ?? 0} החודש
+                    </span>
+                  </div>
+                  <p className="text-[13px] text-muted">
+                    {pay} · אחרון: {lastHeld.has(c.id) ? formatDate(dayKey(new Date(lastHeld.get(c.id)!))) : "—"}
+                  </p>
+                  {own || st?.shared_with_owner ? (
+                    <Link href={`/clients/${c.id}`} className="flex min-h-10 items-center justify-center rounded-lg border border-primary text-sm text-primary">
+                      {own ? "פתיחת התיק" : "פתיחת התיק · משותף"}
+                    </Link>
+                  ) : !isOwner ? (
+                    <span className="text-[13px] text-muted">תיק נעול</span>
+                  ) : st?.owner_requested_at ? (
+                    <span className="text-[13px] text-muted">בקשת גישה נשלחה למטפל</span>
+                  ) : (
+                    <form action={requestAccessAction.bind(null, c.id)}>
+                      <button type="submit" className="min-h-10 w-full rounded-lg border border-dashed border-primary text-sm text-primary">
+                        נעול · בקש גישה
+                      </button>
+                    </form>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[860px] border-collapse text-sm">
               <thead>
                 <tr className="text-right text-[13px] text-muted">
@@ -173,6 +222,7 @@ async function Content() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Card>
     </AppShell>

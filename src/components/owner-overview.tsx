@@ -8,8 +8,9 @@ const DAY_SHORT = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳"];
 
 // The owner's overview at the top of the dashboard: four tiles, then clients by
 // therapist (donut), sessions per day this week (bars) and signed health
-// declarations (ring). Everything from live data.
-export async function OwnerOverview() {
+// declarations (ring). Everything from live data. Children go between the
+// tiles and the charts.
+export async function OwnerOverview({ children }: { children?: React.ReactNode }) {
   const supabase = await createClient();
   const now = new Date();
   const today = dayKey(now);
@@ -88,6 +89,9 @@ export async function OwnerOverview() {
         />
         <Tile icon="check" tone="sand" label="הצהרות חתומות" value={`${pct}%`} sub={`${signed} מתוך ${totalClients} מטופלים`} alert={pct < 80 && totalClients > 0} />
       </div>
+
+      {/* What needs attention sits between the tiles and the charts. */}
+      {children}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_1.25fr_0.9fr]">
         <Card title="מטופלים לפי מטפל">

@@ -20,7 +20,7 @@ const today = (now: Date) =>
   new Intl.DateTimeFormat("he-IL", { timeZone: TZ, weekday: "long", day: "numeric", month: "numeric", year: "numeric" }).format(now);
 
 // The frame of every signed-in screen: a side menu with icons (on the right),
-// and on phones a top bar with the menu scrolling sideways.
+// and on phones a top bar with the main tabs and "עוד" for the rest.
 export function AppShell({
   profile,
   active,
@@ -39,8 +39,9 @@ export function AppShell({
   const tabs = navFor(profile);
   const now = new Date();
 
+  // Desktop: every tab in the side menu.
   const menu = (
-    <nav aria-label="ניווט" className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden">
+    <nav aria-label="ניווט" className="hidden flex-col gap-1 lg:flex">
       {tabs.map((t) => {
         const isActive = t.href === active;
         return (
@@ -49,7 +50,7 @@ export function AppShell({
             href={t.href}
             aria-current={isActive ? "page" : undefined}
             className={
-              "flex min-h-11 shrink-0 items-center gap-3 whitespace-nowrap rounded-xl px-3 text-[15px] font-medium transition-colors " +
+              "flex min-h-11 items-center gap-3 whitespace-nowrap rounded-xl px-3 text-[15px] font-medium transition-colors " +
               (isActive ? "bg-primary text-white shadow-soft" : "text-ink hover:bg-ocean/10")
             }
           >
@@ -61,10 +62,55 @@ export function AppShell({
     </nav>
   );
 
+  // Phone: the main tabs in one row (underlined, as in the prototype), and
+  // "עוד" opens the rest. The key closes "עוד" again after moving screen.
+  const main = tabs.length > 5 ? tabs.slice(0, 4) : tabs;
+  const more = tabs.length > 5 ? tabs.slice(4) : [];
+  const moreActive = more.find((t) => t.href === active);
+  const phoneTab = (isActive: boolean) =>
+    "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 border-b-[3px] px-1 text-[12px] leading-tight " +
+    (isActive ? "border-primary font-semibold text-primary" : "border-transparent text-muted");
+  const phoneMenu = (
+    <nav aria-label="ניווט" className="relative -mx-4 -mb-4 flex border-t border-line px-2 lg:hidden">
+      {main.map((t) => (
+        <Link key={t.href} href={t.href} aria-current={t.href === active ? "page" : undefined} className={phoneTab(t.href === active)}>
+          <NavIcon href={t.href} className="size-5" />
+          <span className="max-w-full truncate">{t.label}</span>
+        </Link>
+      ))}
+      {more.length > 0 && (
+        <details key={active ?? ""} className="group flex min-w-0 flex-1">
+          <summary className={phoneTab(!!moreActive) + " h-full w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden"}>
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+            <span className="max-w-full truncate">{moreActive ? moreActive.label : "עוד"}</span>
+          </summary>
+          <div className="absolute inset-x-2 top-full z-30 mt-1 grid grid-cols-2 gap-2 rounded-2xl border border-line bg-card p-3 shadow-soft">
+            {more.map((t) => (
+              <Link
+                key={t.href}
+                href={t.href}
+                aria-current={t.href === active ? "page" : undefined}
+                className={
+                  "flex min-h-12 items-center gap-2.5 rounded-xl px-3 text-[15px] font-medium " +
+                  (t.href === active ? "bg-primary text-white" : "bg-sand text-ink")
+                }
+              >
+                <NavIcon href={t.href} className="size-5 shrink-0" />
+                {t.label}
+              </Link>
+            ))}
+          </div>
+        </details>
+      )}
+    </nav>
+  );
+
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[248px_1fr]">
       {/* Side menu (desktop) / top bar (phone) */}
-      <aside className="relative flex flex-col gap-4 overflow-hidden border-line bg-gradient-to-b from-[#F6F0E3] to-[#EEE4CF] px-4 py-4 lg:sticky lg:top-0 lg:h-screen lg:border-e lg:py-6">
+      <aside className="relative z-20 flex flex-col gap-4 border-b border-line lg:overflow-hidden bg-gradient-to-b from-[#F6F0E3] to-[#EEE4CF] px-4 py-4 lg:sticky lg:top-0 lg:h-screen lg:border-e lg:border-b-0 lg:py-6">
         <div className="flex items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2.5 px-1">
             <span className="grid size-10 place-items-center rounded-xl bg-primary shadow-soft" aria-hidden="true">
@@ -94,6 +140,7 @@ export function AppShell({
         </div>
 
         {tabs.length > 0 && menu}
+        {tabs.length > 0 && phoneMenu}
 
         {/* Desktop: sea decoration and the signed-in user */}
         <svg className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-32 w-full lg:block" viewBox="0 0 248 128" preserveAspectRatio="none" aria-hidden="true">
@@ -126,23 +173,23 @@ export function AppShell({
       <main className="min-w-0 px-4 pt-5 pb-16 lg:px-8 lg:pt-7">
         <div className="mx-auto flex max-w-[1200px] flex-col gap-5">
           {(greet || profile.realRole === "owner") && (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              {greet ? (
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              {greet && (
                 <div>
                   <h1 className="text-2xl font-bold text-primary lg:text-[28px]">
                     {greeting(now)}, {name.split(" ")[0]}
                   </h1>
-                  <p className="text-muted">זה מה שקורה היום.</p>
+                  <p className="text-muted">{today(now)} · זה מה שקורה היום.</p>
                 </div>
-              ) : (
-                <span />
               )}
               <div className="flex flex-wrap items-center gap-2">
                 {profile.realRole === "owner" && <ViewSwitcher profile={profile} />}
-                <span className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-line bg-card px-3.5 text-sm font-medium text-primary shadow-soft">
-                  <NavIcon href="/calendar" className="size-4" />
-                  {today(now)}
-                </span>
+                {!greet && (
+                  <span className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-line bg-card px-3.5 text-sm font-medium text-primary shadow-soft">
+                    <NavIcon href="/calendar" className="size-4" />
+                    {today(now)}
+                  </span>
+                )}
               </div>
             </div>
           )}
