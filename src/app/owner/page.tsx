@@ -9,23 +9,25 @@ import { OwnerAlerts } from "@/components/owner-alerts";
 import { IncomeKpis } from "@/components/income-kpis";
 import { OwnerOverview } from "@/components/owner-overview";
 import { ClubSummary } from "@/components/club-summary";
+import { CalendarBoard } from "@/components/calendar-board";
 import { CLIENT_SELECT, PAYMENT_LABEL, formatShekel, type ClientRow } from "@/lib/clients";
 import { cardStatus } from "@/lib/cards";
 import type { CardUsage } from "@/lib/sessions";
 import { dayKey, formatDate, israelToUtc, monthOf, addMonths } from "@/lib/time";
 import { requestAccessAction, transferClientAction } from "@/app/clients/actions";
 
-export default function OwnerPage() {
+export default function OwnerPage({ searchParams }: PageProps<"/owner">) {
   return (
     <Suspense fallback={<Loading />}>
-      <Content />
+      <Content searchParams={searchParams} />
     </Suspense>
   );
 }
 
 type FileStatus = { client_id: string; shared_with_owner: boolean; owner_requested_at: string | null };
 
-async function Content() {
+async function Content({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
   const profile = await requirePerm("clients", 2);
   const supabase = await createClient();
 
@@ -34,7 +36,7 @@ async function Content() {
   const monthStart = israelToUtc(`${month}-01`, "00:00").toISOString();
   const monthEnd = israelToUtc(`${addMonths(month, 1)}-01`, "00:00").toISOString();
 
-  const [{ data: clientsData }, { data: therapists }, { data: statuses }, { data: myId }, { data: heldData }, { data: cardsData }] =
+  const [{ data: clientsData }, { data: therapists }, { data: statuses }, { data: myId }, { data: heldData }, { data: cardsData }, { data: declData }] =
     await Promise.all([
       supabase.from("clients").select(CLIENT_SELECT).eq("is_active", true).order("full_name"),
       supabase.from("therapists").select("id, display_name").eq("is_active", true).order("display_name"),
@@ -43,7 +45,10 @@ async function Content() {
       // Held sessions (newest first): this month's count and the last one per client.
       supabase.from("sessions").select("client_id, starts_at").eq("status", "held").lt("starts_at", now.toISOString()).order("starts_at", { ascending: false }).limit(2000),
       supabase.from("punch_card_usage").select("*"),
+      supabase.from("declarations").select("client_id").eq("kind", "health").eq("status", "signed"),
     ]);
+  // Health declaration: a mark next to each client instead of a chart on the home screen.
+  const signed = new Set(((declData ?? []) as { client_id: string }[]).map((d) => d.client_id));
 
   const held = (heldData ?? []) as { client_id: string; starts_at: string }[];
   const heldThisMonth = new Map<string, number>();
@@ -68,6 +73,7 @@ async function Content() {
       {isOwner ? (
         <OwnerOverview>
           <OwnerAlerts />
+          {profile.perms.calendar >= 1 && <CalendarBoard profile={profile} sp={sp} basePath="/owner" />}
           {profile.perms.club === 2 && <ClubSummary />}
         </OwnerOverview>
       ) : (
@@ -100,7 +106,10 @@ async function Content() {
                 <li key={c.id} className="flex flex-col gap-2 rounded-xl border border-line bg-white/60 p-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-semibold">{c.full_name}</p>
+                      <p className="flex flex-wrap items-center gap-1.5 font-semibold">
+                        {c.full_name}
+                        <HealthMark ok={signed.has(c.id)} />
+                      </p>
                       <p className="text-[13px] text-muted">{therapistName.get(c.therapist_id) ?? ""}</p>
                     </div>
                     <span className="shrink-0 rounded-full bg-sand px-2.5 py-1 text-[12px] tabular-nums text-primary">
@@ -147,7 +156,12 @@ async function Content() {
                   const own = c.therapist_id === myId;
                   return (
                     <tr key={c.id} className="border-b border-[#EDE4D3]">
-                      <td className="px-2 py-3 font-semibold">{c.full_name}</td>
+                      <td className="px-2 py-3 font-semibold">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          {c.full_name}
+                          <HealthMark ok={signed.has(c.id)} />
+                        </span>
+                      </td>
                       <td className="px-2 py-2">
                         {!canTransfer ? (
                           <span>{therapistName.get(c.therapist_id) ?? ""}</span>
@@ -226,5 +240,14 @@ async function Content() {
         )}
       </Card>
     </AppShell>
+  );
+}
+
+// Signed health declaration or not, next to the client's name.
+function HealthMark({ ok }: { ok: boolean }) {
+  return ok ? (
+    <span className="rounded-full bg-[#E4F1E6] px-2 py-0.5 text-[11.5px] font-medium text-[#22582C]">✓ הצהרה חתומה</span>
+  ) : (
+    <span className="rounded-full bg-alert-bg px-2 py-0.5 text-[11.5px] font-medium text-alert-ink">אין הצהרה</span>
   );
 }

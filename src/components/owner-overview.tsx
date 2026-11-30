@@ -6,9 +6,8 @@ import { addDays, addMonths, dayKey, israelToUtc, monthOf, weekStart } from "@/l
 const COLORS = ["#2F5D73", "#2F7B96", "#CCB89E", "#E3A97C", "#9DB8A6", "#7FA6B8"];
 const DAY_SHORT = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳"];
 
-// The owner's overview at the top of the dashboard: four tiles, then clients by
-// therapist (donut), sessions per day this week (bars) and signed health
-// declarations (ring). Everything from live data. Children go between the
+// The owner's overview at the top of the dashboard: three tiles, then clients by
+// therapist (donut) and sessions per day this week (bars). Everything from live data. Children go between the
 // tiles and the charts.
 export async function OwnerOverview({ children }: { children?: React.ReactNode }) {
   const supabase = await createClient();
@@ -20,7 +19,7 @@ export async function OwnerOverview({ children }: { children?: React.ReactNode }
   // Same point in last month, for a fair comparison.
   const lastMonthSameDay = `${addMonths(month, -1)}-${today.slice(8, 10)}`;
 
-  const [{ data: clientRows }, { data: therapists }, { data: monthRows }, { data: lastRows }, { data: weekRows }, { count: unreported }, { data: decl }] =
+  const [{ data: clientRows }, { data: therapists }, { data: monthRows }, { data: lastRows }, { data: weekRows }, { count: unreported }] =
     await Promise.all([
       supabase.from("clients").select("id, therapist_id").eq("is_active", true),
       supabase.from("therapists").select("id, display_name").eq("is_active", true),
@@ -38,7 +37,6 @@ export async function OwnerOverview({ children }: { children?: React.ReactNode }
         .eq("status", "planned")
         .lt("starts_at", now.toISOString())
         .gte("starts_at", iso(addDays(today, -60))),
-      supabase.from("declarations").select("client_id").eq("kind", "health").eq("status", "signed"),
     ]);
 
   const clients = (clientRows ?? []) as { id: string; therapist_id: string }[];
@@ -64,14 +62,9 @@ export async function OwnerOverview({ children }: { children?: React.ReactNode }
   const step = maxDay <= 8 ? 2 : maxDay <= 20 ? 5 : 10;
   const top = Math.ceil(maxDay / step) * step;
 
-  // Ring: active clients with a signed health declaration.
-  const signedIds = new Set(((decl ?? []) as { client_id: string }[]).map((d) => d.client_id));
-  const signed = clients.filter((c) => signedIds.has(c.id)).length;
-  const pct = totalClients ? Math.round((signed / totalClients) * 100) : 0;
-
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <Tile icon="people" label="מטופלים פעילים" value={String(totalClients)} sub={`אצל ${byTherapist.length} מטפלים`} />
         <Tile
           icon="check"
@@ -80,6 +73,7 @@ export async function OwnerOverview({ children }: { children?: React.ReactNode }
           value={String(held)}
           sub={change === null ? "התקיימו עד היום" : `${change >= 0 ? "↑" : "↓"} ${Math.abs(change)}% מאותה נקודה בחודש שעבר`}
         />
+        <div className="col-span-2 grid md:col-span-1">
         <Tile
           icon="alert"
           label="ממתינים לדיווח"
@@ -87,13 +81,13 @@ export async function OwnerOverview({ children }: { children?: React.ReactNode }
           sub={unreported ? "מפגשים שעברו ולא סומנו" : "הכול מדווח"}
           alert={!!unreported}
         />
-        <Tile icon="check" tone="sand" label="הצהרות חתומות" value={`${pct}%`} sub={`${signed} מתוך ${totalClients} מטופלים`} alert={pct < 80 && totalClients > 0} />
+        </div>
       </div>
 
       {/* What needs attention sits between the tiles and the charts. */}
       {children}
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_1.25fr_0.9fr]">
+      <div className="grid gap-4 lg:grid-cols-[1fr_1.25fr]">
         <Card title="מטופלים לפי מטפל">
           {totalClients === 0 ? (
             <p className="text-muted">אין עדיין מטופלים פעילים.</p>
@@ -154,36 +148,6 @@ export async function OwnerOverview({ children }: { children?: React.ReactNode }
           </p>
         </Card>
 
-        <Card title="הצהרות בריאות">
-          <div className="relative flex flex-col items-center overflow-hidden pb-12">
-            <svg width="150" height="150" viewBox="0 0 42 42" role="img" aria-label={`${pct}% מהמטופלים חתמו`}>
-              <circle cx="21" cy="21" r="16" fill="none" stroke="#EFE7D8" strokeWidth="3.4" />
-              {pct > 0 && (
-              <circle
-                cx="21"
-                cy="21"
-                r="16"
-                fill="none"
-                stroke="#2F5D73"
-                strokeWidth="3.4"
-                strokeLinecap="round"
-                strokeDasharray={`${(pct / 100) * 100.5} 100.5`}
-                transform="rotate(-90 21 21)"
-              />
-              )}
-              <text x="21" y="22.5" textAnchor="middle" fontSize="8" fontWeight="600" fill="#2F5D73">
-                {pct}%
-              </text>
-              <text x="21" y="28" textAnchor="middle" fontSize="3.2" fill="#66767D">
-                {signed} מתוך {totalClients}
-              </text>
-            </svg>
-            <svg className="absolute inset-x-0 bottom-0 h-14 w-full" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M0 30 C40 14 80 44 130 28 S220 12 300 26 V60 H0Z" fill="#2F7B96" opacity=".22" />
-              <path d="M0 42 C50 30 100 56 160 40 S250 30 300 40 V60 H0Z" fill="#2F5D73" opacity=".3" />
-            </svg>
-          </div>
-        </Card>
       </div>
     </>
   );

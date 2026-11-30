@@ -1,0 +1,519 @@
+"use client";
+
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import { createSessionAction, moveSessionAction, removeSessionAction } from "@/app/sessions/actions";
+import { STATUS_LABEL, type SessionStatus } from "@/lib/sessions";
+
+export type CalView = "day" | "week" | "month";
+
+export type CalEvent = {
+  kind: "session" | "training";
+  id: string;
+  day: string; // "YYYY-MM-DD" (Israel)
+  time: string; // "HH:MM"
+  duration: number; // minutes
+  title: string;
+  sub: string; // therapist (whole center) or coach
+  status?: SessionStatus;
+  capacity?: number;
+  past: boolean;
+  color: string;
+};
+
+type Panel = { kind: "none" } | { kind: "book"; day: string; time: string } | { kind: "event"; ev: CalEvent };
+
+const HOUR_PX = 52;
+const DAY_SHORT = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
+const DAY_LONG = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+
+const addDays = (key: string, n: number) => {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+};
+const weekday = (key: string) => new Date(`${key}T12:00:00Z`).getUTCDay();
+const dm = (key: string) => `${Number(key.slice(8, 10))}.${Number(key.slice(5, 7))}`;
+const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const movable = (e: CalEvent) => e.kind === "session" && e.status === "planned";
+
+// Looks of a block: planned = solid color; waiting for a report = dashed;
+// held = light tint with ✓; cancelled = grey, struck through; training = sand.
+function blockStyle(e: CalEvent): { className: string; style: React.CSSProperties } {
+  if (e.kind === "training") return { className: "border border-[#CCB89E] bg-[#F3EADB] text-[#5E4A30]", style: {} };
+  if (e.status === "cancelled_ontime" || e.status === "cancelled_late")
+    return { className: "border border-[#D9D1C2] bg-[#F3EFE7] text-[#5A6468] line-through", style: {} };
+  if (e.status === "held") return { className: "border text-ink", style: { background: `${e.color}1F`, borderColor: `${e.color}66` } };
+  if (e.past) return { className: "border-2 border-dashed bg-white text-ink", style: { borderColor: e.color } };
+  return { className: "border border-transparent text-white", style: { background: e.color } };
+}
+
+// Side-by-side columns for sessions that overlap on the same day.
+function layout(dayEvents: CalEvent[]) {
+  const sorted = [...dayEvents].sort((a, b) => mins(a.time) - mins(b.time));
+  const out = new Map<string, { lane: number; lanes: number }>();
+  let cluster: { ev: CalEvent; lane: number }[] = [];
+  let clusterEnd = -1;
+  const flush = () => {
+    const lanes = Math.max(1, ...cluster.map((c) => c.lane + 1));
+    for (const c of cluster) out.set(c.ev.id, { lane: c.lane, lanes });
+    cluster = [];
+  };
+  for (const ev of sorted) {
+    const s = mins(ev.time);
+    if (s >= clusterEnd) flush();
+    const taken = new Set(cluster.filter((c) => mins(c.ev.time) + c.ev.duration > s).map((c) => c.lane));
+    let lane = 0;
+    while (taken.has(lane)) lane++;
+    cluster.push({ ev, lane });
+    clusterEnd = Math.max(clusterEnd, s + ev.duration);
+  }
+  flush();
+  return out;
+}
+
+export function CalendarView({
+  view,
+  from,
+  days,
+  month,
+  today,
+  events,
+  clients,
+  dayHref,
+}: {
+  view: CalView;
+  from: string;
+  days: number;
+  month: string; // "YYYY-MM" (month view)
+  today: string;
+  events: CalEvent[];
+  clients: { id: string; label: string }[];
+  dayHref: Record<string, string>;
+}) {
+  const [panel, setPanel] = useState<Panel>({ kind: "none" });
+  const [busy, start] = useTransition();
+  const dayList = Array.from({ length: days }, (_, i) => addDays(from, i));
+  const close = () => setPanel({ kind: "none" });
+
+  function move(ev: CalEvent, day: string, time: string) {
+    if (ev.day === day && ev.time === time) return;
+    const fd = new FormData();
+    fd.set("date", day);
+    fd.set("time", time);
+    start(async () => {
+      await moveSessionAction(ev.id, fd);
+      close();
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {view === "month" ? (
+        <MonthGrid dayList={dayList} month={month} today={today} events={events} dayHref={dayHref} onEvent={(ev) => setPanel({ kind: "event", ev })} />
+      ) : (
+        <TimeGrid
+          dayList={dayList}
+          today={today}
+          events={events}
+          dayHref={dayHref}
+          single={view === "day"}
+          busy={busy}
+          onSlot={(day, time) => setPanel({ kind: "book", day, time })}
+          onEvent={(ev) => setPanel({ kind: "event", ev })}
+          onDrop={(ev, day, time) => {
+            if (window.confirm(`להזיז את המפגש של ${ev.title} ל${DAY_LONG[weekday(day)]} ${dm(day)} בשעה ${time}?\nהמטופל יקבל הודעה במייל.`))
+              move(ev, day, time);
+          }}
+        />
+      )}
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
+        <span>{view === "month" ? "לחיצה על יום פותחת אותו." : "לחיצה על שעה פנויה קובעת טיפול. במחשב אפשר גם לגרור טיפול לשעה אחרת."}</span>
+        <span className="flex items-center gap-1.5"><i className="size-3 rounded-sm border-2 border-dashed border-primary" />ממתין לדיווח</span>
+        <span className="flex items-center gap-1.5"><i className="size-3 rounded-sm bg-primary/15" />התקיים</span>
+        <span className="flex items-center gap-1.5"><i className="size-3 rounded-sm border border-[#CCB89E] bg-[#F3EADB]" />אימון קהילה</span>
+      </div>
+
+      {panel.kind !== "none" && (
+        <Sheet onClose={close} title={panel.kind === "book" ? "קביעת טיפול" : panel.ev.kind === "training" ? "אימון קהילה" : "טיפול"}>
+          {panel.kind === "book" ? (
+            <BookForm day={panel.day} time={panel.time} clients={clients} onDone={close} />
+          ) : (
+            <EventDetails ev={panel.ev} busy={busy} onMove={(d, t) => move(panel.ev, d, t)} onRemove={() => start(async () => { await removeSessionAction(panel.ev.id); close(); })} />
+          )}
+        </Sheet>
+      )}
+    </div>
+  );
+}
+
+function TimeGrid({
+  dayList,
+  today,
+  events,
+  dayHref,
+  single,
+  busy,
+  onSlot,
+  onEvent,
+  onDrop,
+}: {
+  dayList: string[];
+  today: string;
+  events: CalEvent[];
+  dayHref: Record<string, string>;
+  single: boolean;
+  busy: boolean;
+  onSlot: (day: string, time: string) => void;
+  onEvent: (ev: CalEvent) => void;
+  onDrop: (ev: CalEvent, day: string, time: string) => void;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const startH = Math.min(7, ...events.map((e) => Math.floor(mins(e.time) / 60)));
+  const endH = Math.max(21, ...events.map((e) => Math.ceil((mins(e.time) + e.duration) / 60)));
+  const hours = Array.from({ length: endH - startH }, (_, i) => startH + i);
+  const height = hours.length * HOUR_PX;
+  const timeAt = (el: HTMLElement, clientY: number) => {
+    const y = clientY - el.getBoundingClientRect().top;
+    const m = Math.max(0, Math.floor(((y / HOUR_PX) * 60) / 15) * 15);
+    return hhmm(Math.min(startH * 60 + m, endH * 60 - 15));
+  };
+
+  // Phone, week view: start scrolled to today.
+  useEffect(() => {
+    const el = scroller.current?.querySelector<HTMLElement>("[data-today]");
+    if (el && scroller.current && !single) scroller.current.scrollLeft = el.offsetLeft - scroller.current.clientWidth + el.offsetWidth + 56;
+  }, [single]);
+
+  return (
+    <div ref={scroller} className={"overflow-x-auto rounded-xl border border-line bg-white " + (busy ? "opacity-60" : "")}>
+      <div className={single ? "" : "min-w-[680px]"}>
+        {/* Day headers */}
+        <div className="sticky top-0 z-10 flex border-b border-line bg-card">
+          <div className="w-12 shrink-0" />
+          {dayList.map((d) => (
+            <Link
+              key={d}
+              scroll={false}
+              href={dayHref[d]}
+              data-today={d === today ? "" : undefined}
+              className={"flex min-h-12 flex-1 flex-col items-center justify-center border-s border-line text-[13px] " + (d === today ? "text-primary" : "text-muted")}
+            >
+              <span>{single ? DAY_LONG[weekday(d)] : DAY_SHORT[weekday(d)]}</span>
+              <span className={"grid size-7 place-items-center rounded-full text-[15px] font-semibold " + (d === today ? "bg-primary text-white" : "text-ink")}>
+                {Number(d.slice(8, 10))}
+              </span>
+            </Link>
+          ))}
+        </div>
+
+        <div className="flex" style={{ height }}>
+          {/* Hours */}
+          <div className="relative w-12 shrink-0">
+            {hours.map((h, i) => (
+              <span key={h} className="absolute inset-x-0 -translate-y-1/2 text-center text-[11px] tabular-nums text-muted" style={{ top: i * HOUR_PX }} dir="ltr">
+                {i > 0 ? `${String(h).padStart(2, "0")}:00` : ""}
+              </span>
+            ))}
+          </div>
+
+          {dayList.map((d) => {
+            const dayEvents = events.filter((e) => e.day === d);
+            const lanes = layout(dayEvents);
+            return (
+              <div
+                key={d}
+                className={"relative flex-1 cursor-pointer border-s border-line " + (d === today ? "bg-[#F6FAFB]" : "")}
+                style={{
+                  backgroundImage: `repeating-linear-gradient(to bottom, #EFE7D8 0 1px, transparent 1px ${HOUR_PX}px)`,
+                }}
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) onSlot(d, timeAt(e.currentTarget, e.clientY));
+                }}
+                onDragOver={(e) => {
+                  if (dragId) e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const ev = events.find((x) => x.id === dragId);
+                  setDragId(null);
+                  if (!ev) return;
+                  // Drop the block's top (not the pointer) on the new time.
+                  const offset = Number(e.dataTransfer.getData("text/offset") || 0);
+                  onDrop(ev, d, timeAt(e.currentTarget, e.clientY - offset));
+                }}
+                role="presentation"
+              >
+                {d === today && <NowLine startH={startH} />}
+                {dayEvents.map((ev) => {
+                  const { lane, lanes: n } = lanes.get(ev.id) ?? { lane: 0, lanes: 1 };
+                  const top = ((mins(ev.time) - startH * 60) / 60) * HOUR_PX;
+                  const h = Math.max(22, (ev.duration / 60) * HOUR_PX - 2);
+                  const look = blockStyle(ev);
+                  return (
+                    <button
+                      key={ev.id}
+                      type="button"
+                      draggable={movable(ev)}
+                      onDragStart={(e) => {
+                        setDragId(ev.id);
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/offset", String(e.clientY - e.currentTarget.getBoundingClientRect().top));
+                      }}
+                      onDragEnd={() => setDragId(null)}
+                      onClick={() => onEvent(ev)}
+                      className={"absolute overflow-hidden rounded-lg px-1.5 py-1 text-start text-[12px] leading-tight shadow-sm " + look.className + (dragId === ev.id ? " opacity-50" : "")}
+                      style={{ ...look.style, top, height: h, insetInlineStart: `calc(${(lane / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)` }}
+                      aria-label={`${ev.time} ${ev.title}${ev.status ? `, ${STATUS_LABEL[ev.status]}` : ""}`}
+                    >
+                      <span className="block truncate font-semibold">
+                        {ev.status === "held" ? "✓ " : ""}
+                        {ev.title}
+                      </span>
+                      <span className="block truncate opacity-90" dir="ltr">
+                        {ev.time}
+                        {ev.sub && h > 40 ? <bdi dir="rtl"> · {ev.sub}</bdi> : null}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NowLine({ startH }: { startH: number }) {
+  const [top, setTop] = useState<number | null>(null);
+  useEffect(() => {
+    const set = () => {
+      const t = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+      setTop(((mins(t) - startH * 60) / 60) * HOUR_PX);
+    };
+    set();
+    const id = setInterval(set, 60_000);
+    return () => clearInterval(id);
+  }, [startH]);
+  if (top === null || top < 0) return null;
+  return <div className="pointer-events-none absolute inset-x-0 z-[5] h-0.5 bg-[#C2683F]" style={{ top }} aria-hidden="true" />;
+}
+
+function MonthGrid({
+  dayList,
+  month,
+  today,
+  events,
+  dayHref,
+  onEvent,
+}: {
+  dayList: string[];
+  month: string;
+  today: string;
+  events: CalEvent[];
+  dayHref: Record<string, string>;
+  onEvent: (ev: CalEvent) => void;
+}) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-line bg-white">
+      <div className="grid grid-cols-7 border-b border-line bg-card text-center text-[12px] text-muted">
+        {DAY_SHORT.map((d) => (
+          <span key={d} className="py-2">
+            {d}
+          </span>
+        ))}
+      </div>
+      <div className="grid grid-cols-7">
+        {dayList.map((d) => {
+          const list = events.filter((e) => e.day === d).sort((a, b) => mins(a.time) - mins(b.time));
+          const inMonth = d.startsWith(month);
+          return (
+            <div key={d} className={"flex min-h-20 min-w-0 flex-col gap-0.5 border-b border-s border-line p-1 sm:min-h-28 " + (inMonth ? "" : "bg-[#FAF7F0]")}>
+              <Link
+                scroll={false}
+                href={dayHref[d]}
+                className={
+                  "grid size-7 place-items-center self-center rounded-full text-[13px] sm:self-start " +
+                  (d === today ? "bg-primary font-semibold text-white" : inMonth ? "text-ink hover:bg-sand" : "text-[#9AA4A8]")
+                }
+                aria-label={`יום ${DAY_LONG[weekday(d)]} ${dm(d)}, ${list.length} אירועים`}
+              >
+                {Number(d.slice(8, 10))}
+              </Link>
+              {/* Phone: dots. Wider screens: time + name. */}
+              <Link scroll={false} href={dayHref[d]} className="flex flex-wrap justify-center gap-0.5 sm:hidden" aria-hidden="true" tabIndex={-1}>
+                {list.slice(0, 6).map((e) => (
+                  <i key={e.id} className="size-1.5 rounded-full" style={{ background: e.kind === "training" ? "#B39B79" : e.color }} />
+                ))}
+              </Link>
+              <div className="hidden flex-col gap-0.5 sm:flex">
+                {list.slice(0, 3).map((e) => {
+                  const look = blockStyle(e);
+                  return (
+                    <button
+                      key={e.id}
+                      type="button"
+                      onClick={() => onEvent(e)}
+                      className={"truncate rounded px-1 py-0.5 text-start text-[11.5px] leading-tight " + look.className}
+                      style={look.style}
+                    >
+                      <span dir="ltr">{e.time}</span> {e.title}
+                    </button>
+                  );
+                })}
+                {list.length > 3 && (
+                  <Link scroll={false} href={dayHref[d]} className="px-1 text-[11.5px] text-primary hover:underline">
+                    עוד {list.length - 3}
+                  </Link>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#12303B]/30 sm:items-center" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="flex max-h-[90vh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-2xl bg-card p-5 shadow-soft sm:rounded-2xl">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-lg font-semibold text-primary">{title}</h3>
+          <button type="button" onClick={onClose} className="grid size-10 place-items-center rounded-lg border border-line text-lg" aria-label="סגירה">
+            ×
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const field = "min-h-11 rounded-lg border border-field bg-white px-2 text-[15px] text-ink";
+const label = "flex flex-col gap-1 text-[13px] text-muted";
+
+function BookForm({ day, time, clients, onDone }: { day: string; time: string; clients: { id: string; label: string }[]; onDone: () => void }) {
+  const [state, action, pending] = useActionState(createSessionAction, undefined);
+  useEffect(() => {
+    if (state?.ok) onDone();
+  }, [state, onDone]);
+  return (
+    <form action={action} className="flex flex-col gap-3">
+      <input type="hidden" name="stay" value="1" />
+      <label className={label}>
+        מטופל
+        <select name="client_id" required defaultValue="" className={field}>
+          <option value="" disabled>
+            בחר מטופל
+          </option>
+          {clients.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="grid grid-cols-2 gap-3">
+        <label className={label}>
+          תאריך
+          <input type="date" name="date" required defaultValue={day} className={field} />
+        </label>
+        <label className={label}>
+          שעה
+          <input type="time" name="time" required defaultValue={time} step={300} className={field} />
+        </label>
+      </div>
+      <label className={label}>
+        משך (דקות)
+        <input type="number" name="duration_min" min={15} max={240} defaultValue={60} className={field} />
+      </label>
+      <label className="flex min-h-11 flex-wrap items-center gap-2 text-sm">
+        <input type="checkbox" name="repeat" className="size-5 accent-primary" />
+        קבוע כל שבוע, במשך
+        <input type="number" name="count" min={2} max={52} defaultValue={4} aria-label="מספר שבועות" className="min-h-9 w-16 rounded-lg border border-field bg-white px-2" />
+        שבועות
+      </label>
+      {state?.error && (
+        <p role="alert" className="rounded-lg bg-alert-bg px-3 py-2 text-sm text-alert-ink">
+          {state.error}
+        </p>
+      )}
+      <p className="text-[12px] text-muted">המטופל מקבל תזכורת במייל יום לפני ב-20:00.</p>
+      <button type="submit" disabled={pending} className="min-h-12 rounded-lg bg-primary font-semibold text-white hover:bg-primary-dark disabled:opacity-60">
+        {pending ? "קובע…" : "קביעה"}
+      </button>
+    </form>
+  );
+}
+
+function EventDetails({ ev, busy, onMove, onRemove }: { ev: CalEvent; busy: boolean; onMove: (day: string, time: string) => void; onRemove: () => void }) {
+  const [day, setDay] = useState(ev.day);
+  const [time, setTime] = useState(ev.time);
+  const when = `יום ${DAY_LONG[weekday(ev.day)]} ${dm(ev.day)} · ${ev.time}–${hhmm(mins(ev.time) + ev.duration)}`;
+
+  if (ev.kind === "training")
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-lg font-semibold">{ev.title}</p>
+        <p className="text-muted">{when}</p>
+        {ev.sub && <p>מאמן: {ev.sub}</p>}
+        {ev.capacity ? <p>עד {ev.capacity} משתתפים</p> : null}
+        <Link href="/club" className="flex min-h-11 items-center justify-center rounded-lg border border-primary text-primary">
+          למועדון ולרשימת המשתתפים
+        </Link>
+      </div>
+    );
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div>
+        <p className="text-lg font-semibold">{ev.title}</p>
+        <p className="text-muted">{when}</p>
+        {ev.sub && <p className="text-[13px] text-muted">מטפל: {ev.sub}</p>}
+        {ev.status && <p className="mt-1 text-sm">{ev.status === "planned" && ev.past ? "עבר וממתין לדיווח" : STATUS_LABEL[ev.status]}</p>}
+      </div>
+      <Link href={`/sessions/${ev.id}`} className="flex min-h-11 items-center justify-center rounded-lg bg-primary font-semibold text-white hover:bg-primary-dark">
+        {ev.status === "planned" && ev.past ? "פתיחה ודיווח" : "פתיחת הטיפול"}
+      </Link>
+      {movable(ev) && (
+        <>
+          <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
+            <p className="text-sm font-semibold">שינוי יום ושעה</p>
+            <div className="grid grid-cols-2 gap-2">
+              <input type="date" value={day} onChange={(e) => setDay(e.target.value)} aria-label="תאריך חדש" className={field} />
+              <input type="time" value={time} step={300} onChange={(e) => setTime(e.target.value)} aria-label="שעה חדשה" className={field} />
+            </div>
+            <button
+              type="button"
+              disabled={busy || (day === ev.day && time === ev.time) || !day || !time}
+              onClick={() => onMove(day, time)}
+              className="min-h-11 rounded-lg border border-primary bg-white text-primary disabled:opacity-50"
+            >
+              {busy ? "שומר…" : "שמירת השינוי"}
+            </button>
+            <p className="text-[12px] text-muted">המטופל יקבל הודעה במייל על השינוי.</p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => window.confirm(`לבטל ולמחוק את הטיפול של ${ev.title} (${dm(ev.day)} ${ev.time})?\nהמטופל יקבל הודעה במייל.`) && onRemove()}
+            className="min-h-11 rounded-lg border border-[#C9A48A] bg-white text-alert-ink disabled:opacity-50"
+          >
+            מחיקת הטיפול
+          </button>
+        </>
+      )}
+    </div>
+  );
+}

@@ -9,7 +9,7 @@ import { MyClients, Th, Tile } from "@/components/my-clients";
 import { PAYMENT_LABEL, formatShekel, type PaymentMethod } from "@/lib/clients";
 import { StatusBadge } from "@/components/status-badge";
 import { ReportButton } from "@/components/report-panel";
-import { WeekGrid, type GridSession } from "@/app/calendar/week-grid";
+import { CalendarBoard } from "@/components/calendar-board";
 import { SESSION_SELECT, type CardUsage, type SessionRow } from "@/lib/sessions";
 import { cardStatus } from "@/lib/cards";
 import { addDays, dayKey, formatDate, formatDateTime, formatDay, israelToUtc, monthOf, addMonths, timeOf, weekStart } from "@/lib/time";
@@ -17,15 +17,16 @@ import { addDays, dayKey, formatDate, formatDateTime, formatDay, israelToUtc, mo
 // The therapist's (or surf instructor's) own dashboard: today, what's waiting
 // for a report, payments and links sent, this week's grid and their clients.
 // Only their own clients' money; the center's income is not shown here.
-export default function TherapistPage() {
+export default function TherapistPage({ searchParams }: PageProps<"/therapist">) {
   return (
     <Suspense fallback={<Loading />}>
-      <Content />
+      <Content searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Content() {
+async function Content({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
   const profile = await requireRole("therapist", "surf_instructor");
   const supabase = await createClient();
   const myId = (await myTherapistId(profile, supabase)) ?? NO_ID;
@@ -111,16 +112,6 @@ async function Content() {
   const weekPlanned = weekSessions.filter((s) => s.status === "planned").length;
   const todayCount = weekSessions.filter((s) => dayKey(new Date(s.starts_at)) === today && !s.status.startsWith("cancelled")).length;
 
-  const grid: GridSession[] = weekSessions.map((s) => ({
-    id: s.id,
-    day: dayKey(new Date(s.starts_at)),
-    time: timeOf(new Date(s.starts_at)),
-    client: s.client?.full_name ?? "",
-    therapist: s.therapist?.display_name ?? "",
-    status: s.status,
-    past: new Date(s.starts_at).getTime() < nowMs,
-  }));
-  const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
 
   return (
     <AppShell profile={profile} active="/therapist" greet>
@@ -270,23 +261,8 @@ async function Content() {
         )}
       </Card>
 
-      <Card
-        title={`השבוע שלי · ${formatDay(week)}`}
-        actions={
-          <Link href="/calendar" className="flex min-h-10 items-center rounded-lg border border-field bg-white px-3 text-sm hover:bg-sand">
-            ליומן המלא
-          </Link>
-        }
-      >
-        <WeekGrid
-          key={weekSessions.map((x) => x.id + x.starts_at + x.status).join("|")}
-          days={days}
-          today={today}
-          sessions={grid}
-          clients={clients.map((c) => ({ id: c.id, label: c.full_name }))}
-          showTherapist={false}
-        />
-      </Card>
+      {/* My own calendar: only my sessions and clients. */}
+      <CalendarBoard profile={profile} sp={sp} basePath="/therapist" />
 
       <MyClients profile={profile} tiles={false} />
     </AppShell>

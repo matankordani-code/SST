@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isSessionStatus, type SessionStatus } from "@/lib/sessions";
 import { addDays, israelToUtc, isDayKey, weekStart } from "@/lib/time";
 
-export type FormState = { error?: string } | undefined;
+export type FormState = { error?: string; ok?: boolean } | undefined;
 
 function text(fd: FormData, key: string) {
   const v = fd.get(key);
@@ -45,6 +45,11 @@ export async function createSessionAction(_: FormState, fd: FormData): Promise<F
   const { error } = await supabase.from("sessions").insert(rows as never);
   if (error) return { error: "הקביעה נכשלה. ודא שהמטופל שייך לך ונסה שוב." };
 
+  // Booked from a calendar board: stay on the same screen.
+  if (fd.get("stay") === "1") {
+    refresh();
+    return { ok: true };
+  }
   redirect(`/calendar?week=${weekStart(date)}`);
 }
 
@@ -131,6 +136,16 @@ export async function deleteSessionAction(
   const count = deleted?.length ?? 0;
   if (count > 0 && contact && new Date(contact.startsAt) > new Date()) after(() => notifyCancelled(contact, count));
   redirect("/calendar");
+}
+
+// Calendar board: remove one planned session and stay on the screen.
+// The payer is told by email, as with any cancellation.
+export async function removeSessionAction(sessionId: string) {
+  const supabase = await createClient();
+  const contact = await sessionContact(supabase, sessionId);
+  const { data: deleted } = await supabase.from("sessions").delete().eq("id", sessionId).eq("status", "planned").select("id");
+  if ((deleted?.length ?? 0) > 0 && contact && new Date(contact.startsAt) > new Date()) after(() => notifyCancelled(contact, 1));
+  refresh();
 }
 
 export async function addCardAction(clientId: string, fd: FormData) {
