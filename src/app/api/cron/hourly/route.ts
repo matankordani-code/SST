@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { emailConfigured, reminderEmail, sendEmail, settlementEmail } from "@/lib/email";
+import { CLIENT_EMAILS_PAUSED, emailConfigured, reminderEmail, sendEmail, settlementEmail } from "@/lib/email";
 import { addDays, addMonths, dayKey, formatMonth, timeOf } from "@/lib/time";
 
 // Called every hour by Supabase (pg_cron + pg_net).
@@ -29,7 +29,7 @@ export async function GET() {
   const mark = (kind: string, ref: string, to: string) =>
     db.rpc("cron_mark_sent", { p_token: secret, p_kind: kind, p_ref: ref, p_to: to });
 
-  if (hour >= 20 && hour <= 22) {
+  if (hour >= 20 && hour <= 22 && !CLIENT_EMAILS_PAUSED) {
     const [{ data, error }, { data: loc }] = await Promise.all([
       db.rpc("cron_session_reminders", { p_token: secret, p_day: addDays(today, 1) }),
       db.rpc("cron_location", { p_token: secret }),

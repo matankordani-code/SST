@@ -8,6 +8,12 @@ import { formatDateTime } from "@/lib/time";
 // Pasted keys often carry a trailing newline or space.
 const resendKey = () => (process.env.RESEND_API_KEY ?? "").trim();
 
+// Owner's request (2026-11-30): while he enters all the clients' data, no
+// automatic email goes to clients: no 20:00 reminder, no "moved" or
+// "cancelled" notice. Emails he sends on purpose (payment request, health
+// declaration link) still go. Set to false to turn them back on.
+export const CLIENT_EMAILS_PAUSED = true;
+
 export function emailConfigured() {
   return Boolean(resendKey());
 }

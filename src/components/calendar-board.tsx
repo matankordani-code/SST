@@ -6,6 +6,7 @@ import { Card } from "@/components/app-shell";
 import { SESSION_SELECT, type SessionRow } from "@/lib/sessions";
 import type { Training } from "@/lib/club";
 import { addDays, addMonths, dayKey, formatDate, formatMonth, israelToUtc, isDayKey, timeOf, weekStart } from "@/lib/time";
+import { CLIENT_EMAILS_PAUSED } from "@/lib/email";
 import { CalendarView, type CalEvent, type CalView } from "@/components/calendar-view";
 
 type SP = Record<string, string | string[] | undefined>;
@@ -202,6 +203,7 @@ export async function CalendarBoard({ profile, sp, basePath }: { profile: Profil
           today={today}
           events={events}
           clients={clients}
+          mailOn={!CLIENT_EMAILS_PAUSED}
           dayHref={Object.fromEntries(Array.from({ length: days }, (_, i) => addDays(from, i)).map((d) => [d, href({ cv: "day", cd: d })]))}
         />
       </Card>

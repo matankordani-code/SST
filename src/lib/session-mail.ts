@@ -1,6 +1,6 @@
 import "server-only";
 import type { createClient } from "@/lib/supabase/server";
-import { cancelledEmail, movedEmail, sendEmail } from "@/lib/email";
+import { CLIENT_EMAILS_PAUSED, cancelledEmail, movedEmail, sendEmail } from "@/lib/email";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -38,11 +38,11 @@ export async function sessionContact(supabase: Supabase, sessionId: string): Pro
 
 // Best effort: a failed email never blocks the change itself.
 export async function notifyMoved(c: SessionContact | null) {
-  if (!c?.toEmail) return;
+  if (CLIENT_EMAILS_PAUSED || !c?.toEmail) return;
   await sendEmail({ to: c.toEmail, ...movedEmail(c) });
 }
 
 export async function notifyCancelled(c: SessionContact | null, count = 1) {
-  if (!c?.toEmail) return;
+  if (CLIENT_EMAILS_PAUSED || !c?.toEmail) return;
   await sendEmail({ to: c.toEmail, ...cancelledEmail({ ...c, count }) });
 }

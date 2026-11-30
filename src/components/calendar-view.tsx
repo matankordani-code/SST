@@ -81,6 +81,7 @@ export function CalendarView({
   events,
   clients,
   dayHref,
+  mailOn,
 }: {
   view: CalView;
   from: string;
@@ -90,6 +91,8 @@ export function CalendarView({
   events: CalEvent[];
   clients: { id: string; label: string }[];
   dayHref: Record<string, string>;
+  // Automatic emails to clients (paused for now by the owner).
+  mailOn: boolean;
 }) {
   const [panel, setPanel] = useState<Panel>({ kind: "none" });
   const [busy, start] = useTransition();
@@ -122,14 +125,14 @@ export function CalendarView({
           onSlot={(day, time) => setPanel({ kind: "book", day, time })}
           onEvent={(ev) => setPanel({ kind: "event", ev })}
           onDrop={(ev, day, time) => {
-            if (window.confirm(`להזיז את המפגש של ${ev.title} ל${DAY_LONG[weekday(day)]} ${dm(day)} בשעה ${time}?\nהמטופל יקבל הודעה במייל.`))
+            if (window.confirm(`להזיז את המפגש של ${ev.title} ל${DAY_LONG[weekday(day)]} ${dm(day)} בשעה ${time}?${mailOn ? "\nהמטופל יקבל הודעה במייל." : ""}`))
               move(ev, day, time);
           }}
         />
       )}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
-        <span>{view === "month" ? "לחיצה על יום פותחת אותו." : "לחיצה על שעה פנויה קובעת טיפול. במחשב אפשר גם לגרור טיפול לשעה אחרת."}</span>
+        <span>{view === "month" ? "לחיצה על יום פותחת אותו." : "לחיצה על שעה פנויה קובעת טיפול. כדי להזיז: בטלפון לוחצים לחיצה ארוכה על טיפול וגוררים, במחשב פשוט גוררים."}</span>
         <span className="flex items-center gap-1.5"><i className="size-3 rounded-sm border-2 border-dashed border-primary" />ממתין לדיווח</span>
         <span className="flex items-center gap-1.5"><i className="size-3 rounded-sm bg-primary/15" />התקיים</span>
         <span className="flex items-center gap-1.5"><i className="size-3 rounded-sm border border-[#CCB89E] bg-[#F3EADB]" />אימון קהילה</span>
@@ -138,9 +141,9 @@ export function CalendarView({
       {panel.kind !== "none" && (
         <Sheet onClose={close} title={panel.kind === "book" ? "קביעת טיפול" : panel.ev.kind === "training" ? "אימון קהילה" : "טיפול"}>
           {panel.kind === "book" ? (
-            <BookForm day={panel.day} time={panel.time} clients={clients} onDone={close} />
+            <BookForm day={panel.day} time={panel.time} clients={clients} onDone={close} mailOn={mailOn} />
           ) : (
-            <EventDetails ev={panel.ev} busy={busy} onMove={(d, t) => move(panel.ev, d, t)} onRemove={() => start(async () => { await removeSessionAction(panel.ev.id); close(); })} />
+            <EventDetails ev={panel.ev} busy={busy} mailOn={mailOn} onMove={(d, t) => move(panel.ev, d, t)} onRemove={() => start(async () => { await removeSessionAction(panel.ev.id); close(); })} />
           )}
         </Sheet>
       )}
@@ -170,7 +173,10 @@ function TimeGrid({
   onDrop: (ev: CalEvent, day: string, time: string) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const [dragId, setDragId] = useState<string | null>(null);
+  // Dragging a session to a new time. Mouse: press and move. Finger: hold
+  // for a moment (so a normal swipe still scrolls), then move.
+  const [drag, setDrag] = useState<{ ev: CalEvent; day: string; time: string } | null>(null);
+  const justDragged = useRef(false);
   const startH = Math.min(7, ...events.map((e) => Math.floor(mins(e.time) / 60)));
   const endH = Math.max(21, ...events.map((e) => Math.ceil((mins(e.time) + e.duration) / 60)));
   const hours = Array.from({ length: endH - startH }, (_, i) => startH + i);
@@ -180,6 +186,65 @@ function TimeGrid({
     const m = Math.max(0, Math.floor(((y / HOUR_PX) * 60) / 15) * 15);
     return hhmm(Math.min(startH * 60 + m, endH * 60 - 15));
   };
+
+  function startDrag(ev: CalEvent, e: React.PointerEvent<HTMLElement>) {
+    if (!movable(ev) || busy || e.button !== 0) return;
+    const sx = e.clientX;
+    const sy = e.clientY;
+    const offset = e.clientY - e.currentTarget.getBoundingClientRect().top;
+    const touch = e.pointerType !== "mouse";
+    let active = false;
+    let target: { day: string; time: string } | null = null;
+
+    const activate = () => {
+      active = true;
+      navigator.vibrate?.(15);
+      setDrag({ ev, day: ev.day, time: ev.time });
+    };
+    const timer = touch ? setTimeout(activate, 380) : null;
+
+    const onMove = (m: PointerEvent) => {
+      if (!active) {
+        if (Math.hypot(m.clientX - sx, m.clientY - sy) <= 8) return;
+        // A swipe before the hold: let the page scroll.
+        if (touch) return cleanup();
+        activate();
+      }
+      const col = document.elementFromPoint(m.clientX, m.clientY)?.closest<HTMLElement>("[data-day]");
+      if (!col?.dataset.day) return;
+      target = { day: col.dataset.day, time: timeAt(col, m.clientY - offset) };
+      setDrag({ ev, ...target });
+    };
+    // While dragging by finger, the page must not scroll.
+    const onTouchMove = (t: TouchEvent) => {
+      if (active) t.preventDefault();
+    };
+    const onUp = () => {
+      const wasActive = active;
+      const to = target;
+      cleanup();
+      if (!wasActive) return;
+      justDragged.current = true;
+      setTimeout(() => (justDragged.current = false), 400);
+      setDrag(null);
+      if (to && (to.day !== ev.day || to.time !== ev.time)) onDrop(ev, to.day, to.time);
+    };
+    const onCancel = () => {
+      cleanup();
+      setDrag(null);
+    };
+    function cleanup() {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("touchmove", onTouchMove);
+    }
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("touchmove", onTouchMove, { passive: false });
+  }
 
   // Phone, week view: start scrolled to today.
   useEffect(() => {
@@ -232,21 +297,19 @@ function TimeGrid({
                 onClick={(e) => {
                   if (e.target === e.currentTarget) onSlot(d, timeAt(e.currentTarget, e.clientY));
                 }}
-                onDragOver={(e) => {
-                  if (dragId) e.preventDefault();
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const ev = events.find((x) => x.id === dragId);
-                  setDragId(null);
-                  if (!ev) return;
-                  // Drop the block's top (not the pointer) on the new time.
-                  const offset = Number(e.dataTransfer.getData("text/offset") || 0);
-                  onDrop(ev, d, timeAt(e.currentTarget, e.clientY - offset));
-                }}
+                data-day={d}
                 role="presentation"
               >
                 {d === today && <NowLine startH={startH} height={height} />}
+                {drag && drag.day === d && (
+                  <div
+                    className="pointer-events-none absolute inset-x-0.5 z-20 rounded-lg border-2 border-dashed border-primary bg-primary/10 px-1.5 py-1 text-[12px] font-semibold text-primary"
+                    style={{ top: ((mins(drag.time) - startH * 60) / 60) * HOUR_PX, height: Math.max(22, (drag.ev.duration / 60) * HOUR_PX - 2) }}
+                    aria-hidden="true"
+                  >
+                    {drag.time} · {drag.ev.title}
+                  </div>
+                )}
                 {dayEvents.map((ev) => {
                   const { lane, lanes: n } = lanes.get(ev.id) ?? { lane: 0, lanes: 1 };
                   const top = ((mins(ev.time) - startH * 60) / 60) * HOUR_PX;
@@ -256,15 +319,14 @@ function TimeGrid({
                     <button
                       key={ev.id}
                       type="button"
-                      draggable={movable(ev)}
-                      onDragStart={(e) => {
-                        setDragId(ev.id);
-                        e.dataTransfer.effectAllowed = "move";
-                        e.dataTransfer.setData("text/offset", String(e.clientY - e.currentTarget.getBoundingClientRect().top));
-                      }}
-                      onDragEnd={() => setDragId(null)}
-                      onClick={() => onEvent(ev)}
-                      className={"absolute overflow-hidden rounded-lg px-1.5 py-1 text-start text-[12px] leading-tight shadow-sm " + look.className + (dragId === ev.id ? " opacity-50" : "")}
+                      onPointerDown={(e) => startDrag(ev, e)}
+                      onContextMenu={(e) => movable(ev) && e.preventDefault()}
+                      onClick={() => !justDragged.current && onEvent(ev)}
+                      className={
+                        "absolute select-none overflow-hidden rounded-lg px-1.5 py-1 text-start text-[12px] leading-tight shadow-sm [-webkit-touch-callout:none] " +
+                        look.className +
+                        (drag?.ev.id === ev.id ? " opacity-40" : "")
+                      }
                       style={{ ...look.style, top, height: h, insetInlineStart: `calc(${(lane / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)` }}
                       aria-label={`${ev.time} ${ev.title}${ev.status ? `, ${STATUS_LABEL[ev.status]}` : ""}`}
                     >
@@ -401,7 +463,19 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
 const field = "min-h-11 rounded-lg border border-field bg-white px-2 text-[15px] text-ink";
 const label = "flex flex-col gap-1 text-[13px] text-muted";
 
-function BookForm({ day, time, clients, onDone }: { day: string; time: string; clients: { id: string; label: string }[]; onDone: () => void }) {
+function BookForm({
+  day,
+  time,
+  clients,
+  onDone,
+  mailOn,
+}: {
+  day: string;
+  time: string;
+  clients: { id: string; label: string }[];
+  onDone: () => void;
+  mailOn: boolean;
+}) {
   const [state, action, pending] = useActionState(createSessionAction, undefined);
   useEffect(() => {
     if (state?.ok) onDone();
@@ -447,7 +521,9 @@ function BookForm({ day, time, clients, onDone }: { day: string; time: string; c
           {state.error}
         </p>
       )}
-      <p className="text-[12px] text-muted">המטופל מקבל תזכורת במייל יום לפני ב-20:00.</p>
+      <p className="text-[12px] text-muted">
+        {mailOn ? "המטופל מקבל תזכורת במייל יום לפני ב-20:00." : "מיילים אוטומטיים למטופלים מושהים כרגע: לא תישלח תזכורת."}
+      </p>
       <button type="submit" disabled={pending} className="min-h-12 rounded-lg bg-primary font-semibold text-white hover:bg-primary-dark disabled:opacity-60">
         {pending ? "קובע…" : "קביעה"}
       </button>
@@ -455,7 +531,19 @@ function BookForm({ day, time, clients, onDone }: { day: string; time: string; c
   );
 }
 
-function EventDetails({ ev, busy, onMove, onRemove }: { ev: CalEvent; busy: boolean; onMove: (day: string, time: string) => void; onRemove: () => void }) {
+function EventDetails({
+  ev,
+  busy,
+  mailOn,
+  onMove,
+  onRemove,
+}: {
+  ev: CalEvent;
+  busy: boolean;
+  mailOn: boolean;
+  onMove: (day: string, time: string) => void;
+  onRemove: () => void;
+}) {
   const [day, setDay] = useState(ev.day);
   const [time, setTime] = useState(ev.time);
   const when = `יום ${DAY_LONG[weekday(ev.day)]} ${dm(ev.day)} · ${ev.time}–${hhmm(mins(ev.time) + ev.duration)}`;
@@ -500,12 +588,12 @@ function EventDetails({ ev, busy, onMove, onRemove }: { ev: CalEvent; busy: bool
             >
               {busy ? "שומר…" : "שמירת השינוי"}
             </button>
-            <p className="text-[12px] text-muted">המטופל יקבל הודעה במייל על השינוי.</p>
+            {mailOn && <p className="text-[12px] text-muted">המטופל יקבל הודעה במייל על השינוי.</p>}
           </div>
           <button
             type="button"
             disabled={busy}
-            onClick={() => window.confirm(`לבטל ולמחוק את הטיפול של ${ev.title} (${dm(ev.day)} ${ev.time})?\nהמטופל יקבל הודעה במייל.`) && onRemove()}
+            onClick={() => window.confirm(`לבטל ולמחוק את הטיפול של ${ev.title} (${dm(ev.day)} ${ev.time})?${mailOn ? "\nהמטופל יקבל הודעה במייל." : ""}`) && onRemove()}
             className="min-h-11 rounded-lg border border-[#C9A48A] bg-white text-alert-ink disabled:opacity-50"
           >
             מחיקת הטיפול
