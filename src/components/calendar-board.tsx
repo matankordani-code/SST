@@ -20,7 +20,20 @@ const THERAPIST_COLORS = ["#2F5D73", "#2F7B96", "#7D6243", "#A8532E", "#2F7457",
 // /calendar. The owner sees the whole center (or one therapist, or only his
 // own clients) plus community trainings; a therapist sees only their own.
 // URL: cv = day|week|month, cd = a day in range, ct = all|mine|<therapist id>.
-export async function CalendarBoard({ profile, sp, basePath }: { profile: Profile; sp: SP; basePath: string }) {
+export async function CalendarBoard({
+  profile,
+  sp,
+  basePath,
+  defaultFilter = "all",
+  title = "יומן",
+}: {
+  profile: Profile;
+  sp: SP;
+  basePath: string;
+  // "הקליניקה שלי" opens on the owner's own clients.
+  defaultFilter?: "all" | "mine";
+  title?: string;
+}) {
   const supabase = await createClient();
   const wholeCenter = profile.perms.calendar === 2;
   const showTrainings = wholeCenter && profile.perms.club >= 1;
@@ -29,7 +42,7 @@ export async function CalendarBoard({ profile, sp, basePath }: { profile: Profil
   const view: CalView = sp.cv === "day" || sp.cv === "month" ? sp.cv : "week";
   // ?week= is kept for older links into /calendar.
   const anchor = isDayKey(sp.cd) ? sp.cd : isDayKey(sp.week) ? sp.week : today;
-  const filter = wholeCenter ? (typeof sp.ct === "string" && sp.ct ? sp.ct : "all") : "mine";
+  const filter = wholeCenter ? (typeof sp.ct === "string" && sp.ct ? sp.ct : defaultFilter) : "mine";
 
   // The days on screen.
   let from: string;
@@ -122,7 +135,7 @@ export async function CalendarBoard({ profile, sp, basePath }: { profile: Profil
     const next = { cv: view, cd: anchor, ct: wholeCenter ? filter : "", ...patch };
     if (next.cv !== "week") p.set("cv", next.cv);
     if (next.cd !== today) p.set("cd", next.cd);
-    if (next.ct && next.ct !== "all") p.set("ct", next.ct);
+    if (next.ct && next.ct !== defaultFilter) p.set("ct", next.ct);
     const q = p.toString();
     return `${basePath}${q ? `?${q}` : ""}#calendar`;
   };
@@ -130,7 +143,7 @@ export async function CalendarBoard({ profile, sp, basePath }: { profile: Profil
   const prev = step ? addDays(anchor, -step) : `${addMonths(anchor.slice(0, 7), -1)}-01`;
   const next = step ? addDays(anchor, step) : `${addMonths(anchor.slice(0, 7), 1)}-01`;
 
-  const title =
+  const range =
     view === "month"
       ? formatMonth(anchor.slice(0, 7))
       : view === "week"
@@ -143,7 +156,7 @@ export async function CalendarBoard({ profile, sp, basePath }: { profile: Profil
 
   return (
     <div id="calendar" className="scroll-mt-4">
-      <Card title={`יומן · ${title}`}>
+      <Card title={`${title} · ${range}`}>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <div className="flex gap-1 rounded-lg bg-sand p-1" role="group" aria-label="תצוגה">
             <Link scroll={false} href={href({ cv: "day" })} className={seg(view === "day")} aria-current={view === "day" ? "true" : undefined}>

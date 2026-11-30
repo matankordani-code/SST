@@ -5,6 +5,8 @@ export type CardStatus = {
   text: string; // "3 מתוך 10 נוצלו · נכון ל-12.5.2027"
   remaining: number; // across all cards
   renew: boolean; // one left (or none) → time to renew
+  used: number; // on the current card (for a progress bar)
+  size: number;
 };
 
 // Summarises a client's punch cards, per the spec's display rule.
@@ -17,5 +19,7 @@ export function cardStatus(cards: CardUsage[], asOf: string): CardStatus | null 
     text: `${current.used} מתוך ${current.size} נוצלו · נכון ל-${formatDate(asOf)}`,
     remaining,
     renew: remaining <= 1,
+    used: current.used,
+    size: current.size,
   };
 }

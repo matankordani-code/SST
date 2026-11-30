@@ -127,23 +127,136 @@ export async function MyClients({
       <Card
         title={`המטופלים שלי · ${clients.length}`}
         actions={
-          <div className="flex flex-wrap gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
             {showImport && (
-              <Link href="/owner/import" className="flex min-h-11 items-center rounded-lg border border-primary bg-white px-4 text-primary">
+              <Link href="/owner/import" className="flex min-h-11 items-center justify-center rounded-lg border border-primary bg-white px-4 text-primary">
                 ייבוא מהאקסל
               </Link>
             )}
-            <Link href="/clients/new" className="flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-white hover:bg-primary-dark">
+            <Link href="/clients/new" className={"flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 font-semibold text-white hover:bg-primary-dark" + (showImport ? "" : " col-span-2")}>
               + מטופל חדש
             </Link>
           </div>
         }
       >
-        {money && <p className="text-[13px] text-muted">כמו בגיליון התשלומים, רק מתעדכן לבד מכל דיווח ותשלום.</p>}
+        {money && <p className="hidden text-[13px] text-muted md:block">כמו בגיליון התשלומים, רק מתעדכן לבד מכל דיווח ותשלום.</p>}
         {clients.length === 0 ? (
           <p className="text-muted">עדיין אין מטופלים. לחץ על &quot;מטופל חדש&quot; כדי להוסיף.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Phone: one card per client (as in the prototype's table, row by row). */}
+          <ul className="flex flex-col gap-3 md:hidden">
+            {rows.map(({ c, heldMonth, card, open, unpaidCount }) => {
+              const isCard = c.payment_method !== "single";
+              const renew = isCard && (!card || card.renew);
+              const last = lastByClient.get(c.id);
+              return (
+                <li key={c.id} className="flex flex-col gap-3 rounded-xl border border-line bg-white/70 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <Link href={`/clients/${c.id}`} className="text-[17px] font-semibold text-primary underline">
+                        {c.full_name}
+                      </Link>
+                      <p className="text-[13px] text-muted">{c.payer ? `הורה: ${c.payer.full_name}` : "עצמאי/ת"}</p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-sand px-2.5 py-1 text-[12px] tabular-nums text-primary">{heldMonth} החודש</span>
+                  </div>
+
+                  <ContactEditor
+                    compact
+                    clientId={c.id}
+                    clientName={c.full_name}
+                    payerName={c.payer?.full_name ?? null}
+                    contact={{
+                      phone: c.payer ? c.payer.phone : c.phone,
+                      email: c.payer ? c.payer.email : c.email,
+                      invoiceEmail: invoice.get(c.id)?.invoice_email ?? null,
+                      invoicePhone: invoice.get(c.id)?.invoice_phone ?? null,
+                    }}
+                  />
+
+                  <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                    <div>
+                      <dt className="text-[12px] text-muted">אופן תשלום</dt>
+                      <dd>
+                        {PAYMENT_LABEL[c.payment_method]}
+                        {money ? ` · ${formatShekel(c.rate)}` : ""}
+                      </dd>
+                    </div>
+                    {money && (
+                      <div>
+                        <dt className="text-[12px] text-muted">יתרה</dt>
+                        <dd>
+                          {isCard ? (
+                            <span className="text-muted">{card ? "שולם מראש" : "—"}</span>
+                          ) : open > 0 ? (
+                            <span className="font-semibold text-alert-ink">
+                              פתוח: {formatShekel(open)}
+                              {unpaidCount ? ` (${unpaidCount})` : ""}
+                            </span>
+                          ) : (
+                            <span className="text-[#22582C]">שולם</span>
+                          )}
+                        </dd>
+                      </div>
+                    )}
+                    {isCard && (
+                      <div className="col-span-2">
+                        <dt className="text-[12px] text-muted">כרטיסייה</dt>
+                        {card ? (
+                          <dd className="flex flex-col gap-1">
+                            <span className={card.renew ? "font-semibold text-[#6B4A12]" : ""}>{card.text}</span>
+                            <span
+                              className="h-2 overflow-hidden rounded-full bg-[#EFE7D8]"
+                              role="meter"
+                              aria-valuemin={0}
+                              aria-valuemax={card.size}
+                              aria-valuenow={card.used}
+                              aria-label="ניצול הכרטיסייה"
+                            >
+                              <span
+                                className={"block h-full rounded-full " + (card.renew ? "bg-peach" : "bg-ocean")}
+                                style={{ width: `${Math.min(100, (card.used / Math.max(1, card.size)) * 100)}%` }}
+                              />
+                            </span>
+                          </dd>
+                        ) : (
+                          <dd className="text-muted">אין כרטיסייה רשומה</dd>
+                        )}
+                      </div>
+                    )}
+                    {reports && (
+                      <div className="col-span-2">
+                        <dt className="text-[12px] text-muted">טיפול אחרון</dt>
+                        <dd className={last && !last.reported ? "font-semibold text-alert-ink" : ""}>
+                          {last ? `${formatDate(dayKey(new Date(last.starts_at))).slice(0, -5)} · ${last.reported ? "דווח" : "לא דווח"}` : "—"}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+
+                  {(last || (money && (requested.has(c.id) || renew || (!isCard && open > 0)))) && (
+                    <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                      {reports && last && <ReportButton sessionId={last.id} label={last.reported ? "עריכת הדיווח" : "דיווח על הטיפול"} />}
+                      {money &&
+                        (requested.has(c.id) ? (
+                          <span className="text-[12px] text-muted">נשלחה דרישת תשלום</span>
+                        ) : renew ? (
+                          <SendLinkButton clientId={c.id} kind={c.payment_method} label="הצעת חידוש" />
+                        ) : !isCard && open > 0 ? (
+                          <SendLinkButton clientId={c.id} kind="single" label="בקשת תשלום" />
+                        ) : null)}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+            {money && openTotal > 0 && (
+              <li className="rounded-xl bg-sand px-4 py-3 text-sm font-semibold">סה״כ פתוח לתשלום: {formatShekel(openTotal)}</li>
+            )}
+          </ul>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className={"w-full border-collapse text-sm " + (money ? "min-w-[1220px]" : "min-w-[920px]")}>
               <thead>
                 <tr className="text-right text-[13px] text-muted">
@@ -255,6 +368,7 @@ export async function MyClients({
               </tfoot>
             </table>
           </div>
+          </>
         )}
         {money && (
         <p className="text-[12px] text-muted">
