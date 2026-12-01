@@ -71,7 +71,10 @@ export async function CalendarBoard({
   if (filter === "mine") query = query.eq("therapist_id", myId ?? NO_ID);
   else if (filter !== "all") query = query.eq("therapist_id", filter);
 
-  let clientsQuery = supabase.from("clients").select("id, full_name, therapist_id").eq("is_active", true).order("full_name");
+  let clientsQuery = supabase
+    .from("clients")
+    .select("id, full_name, therapist_id, phone, payer:payers(full_name, phone)")
+    .eq("is_active", true).order("full_name");
   if (filter === "mine") clientsQuery = clientsQuery.eq("therapist_id", myId ?? NO_ID);
   else if (filter !== "all") clientsQuery = clientsQuery.eq("therapist_id", filter);
 
@@ -86,10 +89,21 @@ export async function CalendarBoard({
       : Promise.resolve({ data: [] as Training[] }),
   ]);
 
+  // Where sessions take place (owner's settings): goes into the WhatsApp reminder.
+  const { data: locRow } = await supabase.from("app_settings").select("value").eq("key", "session_location").maybeSingle();
+  const location = typeof locRow?.value === "string" ? locRow.value.trim() : "";
+
   const therapists = (therapistRows ?? []) as { id: string; display_name: string }[];
   const colorOf = new Map(therapists.map((t, i) => [t.id, THERAPIST_COLORS[i % THERAPIST_COLORS.length]]));
   const therapistName = new Map(therapists.map((t) => [t.id, t.display_name]));
   const now = new Date().getTime();
+
+  // Who to send a WhatsApp reminder to: the paying parent, else the client.
+  type ClientRowLite = { id: string; full_name: string; therapist_id: string; phone: string | null; payer: { full_name: string; phone: string | null } | null };
+  const clientList = (clientRows ?? []) as unknown as ClientRowLite[];
+  const contact = new Map(
+    clientList.map((c) => [c.id, { phone: (c.payer ? c.payer.phone : c.phone) ?? "", to: (c.payer ? c.payer.full_name : c.full_name) ?? "" }]),
+  );
 
   const events: CalEvent[] = ((sessionRows ?? []) as unknown as SessionRow[]).map((s) => ({
     kind: "session",
@@ -102,6 +116,11 @@ export async function CalendarBoard({
     status: s.status,
     past: new Date(s.starts_at).getTime() < now,
     color: filter === "all" ? (colorOf.get(s.therapist_id) ?? "#2F5D73") : "#2F5D73",
+    wa: {
+      phone: contact.get(s.client_id)?.phone ?? "",
+      to: contact.get(s.client_id)?.to ?? "",
+      therapist: s.therapist?.display_name ?? "",
+    },
   }));
 
   // Community trainings repeat weekly: one block per matching weekday on screen.
@@ -124,7 +143,7 @@ export async function CalendarBoard({
     }
   }
 
-  const clients = ((clientRows ?? []) as { id: string; full_name: string; therapist_id: string }[]).map((c) => ({
+  const clients = clientList.map((c) => ({
     id: c.id,
     label: wholeCenter && filter === "all" ? `${c.full_name} · ${therapistName.get(c.therapist_id) ?? ""}` : c.full_name,
   }));
@@ -217,6 +236,7 @@ export async function CalendarBoard({
           events={events}
           clients={clients}
           mailOn={!CLIENT_EMAILS_PAUSED}
+          location={location}
           dayHref={Object.fromEntries(Array.from({ length: days }, (_, i) => addDays(from, i)).map((d) => [d, href({ cv: "day", cd: d })]))}
         />
       </Card>

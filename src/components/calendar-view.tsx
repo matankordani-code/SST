@@ -19,6 +19,8 @@ export type CalEvent = {
   capacity?: number;
   past: boolean;
   color: string;
+  // Sessions: who gets a WhatsApp reminder (parent or client) and the therapist.
+  wa?: { phone: string; to: string; therapist: string };
 };
 
 type Panel = { kind: "none" } | { kind: "book"; day: string; time: string } | { kind: "event"; ev: CalEvent };
@@ -82,6 +84,7 @@ export function CalendarView({
   clients,
   dayHref,
   mailOn,
+  location,
 }: {
   view: CalView;
   from: string;
@@ -93,6 +96,8 @@ export function CalendarView({
   dayHref: Record<string, string>;
   // Automatic emails to clients (paused for now by the owner).
   mailOn: boolean;
+  // Where sessions take place, for the WhatsApp reminder text.
+  location: string;
 }) {
   const [panel, setPanel] = useState<Panel>({ kind: "none" });
   const [busy, start] = useTransition();
@@ -143,7 +148,7 @@ export function CalendarView({
           {panel.kind === "book" ? (
             <BookForm day={panel.day} time={panel.time} clients={clients} onDone={close} mailOn={mailOn} />
           ) : (
-            <EventDetails ev={panel.ev} busy={busy} mailOn={mailOn} onMove={(d, t) => move(panel.ev, d, t)} onRemove={() => start(async () => { await removeSessionAction(panel.ev.id); close(); })} />
+            <EventDetails ev={panel.ev} busy={busy} mailOn={mailOn} today={today} location={location} onMove={(d, t) => move(panel.ev, d, t)} onRemove={() => start(async () => { await removeSessionAction(panel.ev.id); close(); })} />
           )}
         </Sheet>
       )}
@@ -535,12 +540,16 @@ function EventDetails({
   ev,
   busy,
   mailOn,
+  today,
+  location,
   onMove,
   onRemove,
 }: {
   ev: CalEvent;
   busy: boolean;
   mailOn: boolean;
+  today: string;
+  location: string;
   onMove: (day: string, time: string) => void;
   onRemove: () => void;
 }) {
@@ -572,6 +581,7 @@ function EventDetails({
       <Link href={`/sessions/${ev.id}`} className="flex min-h-11 items-center justify-center rounded-lg bg-primary font-semibold text-white hover:bg-primary-dark">
         {ev.status === "planned" && ev.past ? "פתיחה ודיווח" : "פתיחת הטיפול"}
       </Link>
+      {movable(ev) && !ev.past && <WhatsAppReminder ev={ev} today={today} location={location} />}
       {movable(ev) && (
         <>
           <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
@@ -601,5 +611,46 @@ function EventDetails({
         </>
       )}
     </div>
+  );
+}
+
+// Israeli mobile "050-1234567" → "972501234567" for a wa.me link.
+function waNumber(phone: string) {
+  const d = phone.replace(/\D/g, "");
+  if (d.startsWith("972")) return d;
+  if (d.startsWith("0")) return `972${d.slice(1)}`;
+  return d;
+}
+
+// Optional: opens the therapist's own WhatsApp with a ready reminder to the
+// parent (or client). Nothing is sent until they press send in WhatsApp.
+function WhatsAppReminder({ ev, today, location }: { ev: CalEvent; today: string; location: string }) {
+  const phone = ev.wa?.phone ? waNumber(ev.wa.phone) : "";
+  if (phone.length < 11)
+    return (
+      <p className="rounded-xl bg-sand px-3 py-2 text-[13px] text-muted">
+        תזכורת בוואטסאפ: אין מספר טלפון למטופל. אפשר להוסיף בעיפרון ✎ ליד המטופל ברשימת המטופלים.
+      </p>
+    );
+  const first = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+  const when = ev.day === today ? "היום" : ev.day === addDays(today, 1) ? "מחר" : `ביום ${DAY_LONG[weekday(ev.day)]} ${dm(ev.day)}`;
+  const self = ev.wa?.to && ev.wa.to === ev.title;
+  const text =
+    `היי ${first(ev.wa?.to ?? "")}, ` +
+    `תזכורת: ${when} בשעה ${ev.time} ${self ? "יש לך טיפול" : `יש טיפול ל${first(ev.title)}`}` +
+    `${ev.wa?.therapist ? ` אצל ${ev.wa.therapist}` : ""}` +
+    `${location ? ` (${location})` : ""}. נתראה!`;
+  return (
+    <a
+      href={`https://wa.me/${phone}?text=${encodeURIComponent(text)}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#1F8F4E] bg-white font-semibold text-[#17703C] hover:bg-[#EAF6EE]"
+    >
+      <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
+        <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z" />
+      </svg>
+      תזכורת בוואטסאפ ל{first(ev.wa?.to ?? "")}
+    </a>
   );
 }
