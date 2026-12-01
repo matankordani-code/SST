@@ -11,6 +11,7 @@ import { SendLinkButton } from "@/components/send-link-button";
 import { ReportButton } from "@/components/report-panel";
 import { ContactEditor } from "@/components/contact-editor";
 import { Tile } from "@/components/stat-tile";
+import { ClientFilter, FilterItem, NoMatch, type ClientTag } from "@/components/client-filter";
 export { Tile };
 
 type Charge = { client_id: string; starts_at: string; status: string; price: number };
@@ -98,8 +99,21 @@ export async function MyClients({
     const paid = pays.filter((p) => p.client_id === c.id && p.kind === "single").reduce((n, p) => n + p.amount, 0);
     const open = Math.max(0, billed - paid);
     const unpaidCount = c.rate > 0 ? Math.round(open / c.rate) : 0;
-    return { c, heldMonth, card, open, unpaidCount };
+    const last = lastByClient.get(c.id);
+    const tags: ClientTag[] = [];
+    if (reports && last && !last.reported) tags.push("report");
+    if (money && c.payment_method === "single" && open > 0) tags.push("debt");
+    if (c.payment_method !== "single" && (!card || card.renew)) tags.push("renew");
+    if (tags.length) tags.push("needs");
+    const text = [c.full_name, c.payer?.full_name, c.payer ? c.payer.phone : c.phone, c.payer ? c.payer.email : c.email].filter(Boolean).join(" ");
+    return { c, heldMonth, card, open, unpaidCount, tags, text };
   });
+  // Clients who need something (report, payment, renewal) come first.
+  rows.sort((a, b) => Number(b.tags.length > 0) - Number(a.tags.length > 0) || a.c.full_name.localeCompare(b.c.full_name, "he"));
+  const counts = (["needs", "debt", "renew", "report"] as ClientTag[]).reduce(
+    (m, t) => ({ ...m, [t]: rows.filter((r) => r.tags.includes(t)).length }),
+    {} as Record<ClientTag, number>,
+  );
 
   const heldThisMonth = rows.reduce((n, r) => n + r.heldMonth, 0);
   const heldThisWeek = charges.filter((x) => x.status === "held" && x.starts_at >= weekStartIso && x.starts_at < weekEndIso).length;
@@ -154,15 +168,17 @@ export async function MyClients({
         {clients.length === 0 ? (
           <p className="text-muted">עדיין אין מטופלים. לחץ על &quot;מטופל חדש&quot; כדי להוסיף.</p>
         ) : (
-          <>
+          <ClientFilter counts={counts}>
           {/* Phone: one card per client (as in the prototype's table, row by row). */}
           <ul className="flex flex-col gap-3 md:hidden">
-            {rows.map(({ c, heldMonth, card, open, unpaidCount }) => {
+            <NoMatch items={rows} />
+            {rows.map(({ c, heldMonth, card, open, unpaidCount, tags, text }) => {
               const isCard = c.payment_method !== "single";
               const renew = isCard && (!card || card.renew);
               const last = lastByClient.get(c.id);
               return (
-                <li key={c.id} className="flex flex-col gap-3 rounded-xl border border-line bg-white/70 p-4">
+                <FilterItem key={c.id} text={text} tags={tags}>
+                <li className="flex flex-col gap-3 rounded-xl border border-line bg-white/70 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <Link href={`/clients/${c.id}`} className="text-[17px] font-semibold text-primary underline">
@@ -260,10 +276,11 @@ export async function MyClients({
                     </div>
                   )}
                 </li>
+                </FilterItem>
               );
             })}
             {money && openTotal > 0 && (
-              <li className="rounded-xl bg-sand px-4 py-3 text-sm font-semibold">סה״כ פתוח לתשלום: {formatShekel(openTotal)}</li>
+              <li className="rounded-xl bg-sand px-4 py-3 text-sm font-semibold">סה״כ ממתין לתשלום: {formatShekel(openTotal)}</li>
             )}
           </ul>
 
@@ -284,11 +301,12 @@ export async function MyClients({
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ c, heldMonth, card, open, unpaidCount }) => {
+                {rows.map(({ c, heldMonth, card, open, unpaidCount, tags, text }) => {
                   const isCard = c.payment_method !== "single";
                   const renew = isCard && (!card || card.renew);
                   return (
-                    <tr key={c.id} className="border-b border-[#EDE4D3]">
+                    <FilterItem key={c.id} text={text} tags={tags}>
+                    <tr className="border-b border-[#EDE4D3]">
                       <td className="px-2 py-3">
                         <Link href={`/clients/${c.id}`} className="font-semibold text-primary underline">
                           {c.full_name}
@@ -360,6 +378,7 @@ export async function MyClients({
                       </td>
                       )}
                     </tr>
+                    </FilterItem>
                   );
                 })}
               </tbody>
@@ -379,7 +398,7 @@ export async function MyClients({
               </tfoot>
             </table>
           </div>
-          </>
+          </ClientFilter>
         )}
         {money && (
         <p className="text-[12px] text-muted">
