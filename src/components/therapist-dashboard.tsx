@@ -155,114 +155,118 @@ export async function TherapistDashboard({
         <Tile icon="clock" label="היום" value={String(todayCount)} sub={`${word} ב-${formatDay(today)}`} />
         <Tile icon="calendar" tone="sage" label="השבוע" value={String(weekHeld + weekPlanned)} sub={`${weekHeld} התקיימו · ${weekPlanned} מתוכננים`} />
         <Tile icon="check" tone="sand" label="התקיימו החודש" value={String(heldMonth)} sub={owner ? `${word} שלך · היעד: 8–12 בשבוע` : word} />
-        <Tile icon="alert" label="ממתינים לדיווח" value={String(pending.length)} sub={pending.length ? "לסמן התקיים או ביטול" : "הכול מדווח"} alert={pending.length > 0} />
+        <Tile
+          icon="alert"
+          label="ממתינים לדיווח"
+          value={String(pending.length)}
+          sub={pending.length ? `${word} שעברו ועוד לא סומן אם התקיימו` : `כל ה${word} שעברו סומנו`}
+          alert={pending.length > 0}
+        />
         <Tile icon="money" tone="sage" label="הכנסות החודש" value={formatShekel(receivedMonth)} sub="מה ששולם החודש בפועל, מהמטופלים שלך" />
         <Tile
           icon="card"
           label="ממתין לתשלום"
           value={formatShekel(waiting)}
-          sub={waiting ? "מפגשים בודדים שהתקיימו ולא סומן שהם שולמו" : "כל המפגשים שהתקיימו שולמו"}
+          sub={waiting ? "מפגשים בודדים שהתקיימו ועוד לא שולמו" : "אין מפגשים שמחכים לתשלום"}
           alert={waiting > 0}
         />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Card
-          title={nextDay === today ? "היום שלי" : `יום העבודה הבא · ${formatDay(nextDay)}`}
-          actions={
-            <Link href="/today" className="text-sm text-primary underline">
-              פירוט מלא
-            </Link>
-          }
-        >
-          {dayList.length === 0 ? (
-            <p className="text-muted">אין {word} בשבועיים הקרובים.</p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-[#EDE4D3]">
-              {dayList.map((s) => (
-                <li key={s.id} className="flex flex-wrap items-center gap-3 py-2">
-                  <span className="font-bold tabular-nums" dir="ltr">
-                    {timeOf(new Date(s.starts_at))}
+      <Card
+        title={nextDay === today ? "היום שלי" : `יום העבודה הבא · ${formatDay(nextDay)}`}
+        actions={
+          <Link href="/today" className="text-sm text-primary underline">
+            פירוט מלא
+          </Link>
+        }
+      >
+        {dayList.length === 0 ? (
+          <p className="text-muted">אין {word} בשבועיים הקרובים.</p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-[#EDE4D3]">
+            {dayList.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center gap-3 py-2">
+                <span className="font-bold tabular-nums" dir="ltr">
+                  {timeOf(new Date(s.starts_at))}
+                </span>
+                <Link href={`/sessions/${s.id}`} className="font-semibold text-primary underline">
+                  {s.client?.full_name}
+                </Link>
+                <StatusBadge status={s.status} />
+                {reports && !s.status.startsWith("cancelled") && new Date(s.starts_at).getTime() <= nowMs + 3600_000 && (
+                  <span className="ms-auto">
+                    <ReportButton sessionId={s.id} label={s.status === "held" ? "דיווח / עריכה" : "דיווח"} />
                   </span>
-                  <Link href={`/sessions/${s.id}`} className="font-semibold text-primary underline">
-                    {s.client?.full_name}
-                  </Link>
-                  <StatusBadge status={s.status} />
-                  {reports && !s.status.startsWith("cancelled") && new Date(s.starts_at).getTime() <= nowMs + 3600_000 && (
-                    <span className="ms-auto">
-                      <ReportButton sessionId={s.id} label={s.status === "held" ? "דיווח / עריכה" : "דיווח"} />
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
 
-        <Card title="דורש טיפול">
-          {pending.length === 0 && renew.length === 0 && unsigned.length === 0 ? (
-            <p className="text-muted">אין כרגע משהו פתוח.</p>
-          ) : (
-            <ul className="flex flex-col gap-2 text-sm">
-              {pending.map((s) => (
-                <li key={s.id} className="flex flex-wrap items-center gap-2">
-                  <span className="rounded bg-[#FBEBDD] px-2 py-0.5 text-[12px] text-[#7A3A0E]">לדווח</span>
-                  <Link href={`/sessions/${s.id}`} className="text-primary underline">
-                    {s.client?.full_name} · {formatDateTime(s.starts_at)}
-                  </Link>
-                  {reports && (
-                    <span className="ms-auto">
-                      <ReportButton sessionId={s.id} />
-                    </span>
-                  )}
-                </li>
-              ))}
-              {renew.map(({ c, st }) => (
-                <li key={c.id} className="flex flex-wrap items-center gap-2">
-                  <span className="rounded bg-[#FBF1DD] px-2 py-0.5 text-[12px] text-[#6B4A12]">כרטיסייה</span>
-                  <Link href={`/clients/${c.id}`} className="text-primary underline">
-                    {c.full_name}
-                  </Link>
-                  <span className="text-muted">{st ? (st.remaining === 0 ? "נגמרה" : "נשאר מפגש אחד") : "אין כרטיסייה רשומה"}</span>
-                </li>
-              ))}
-              {unsigned.map((c) => (
-                <li key={c.id} className="flex flex-wrap items-center gap-2">
-                  <span className="rounded bg-[#E3F0F4] px-2 py-0.5 text-[12px] text-[#15505F]">הצהרה</span>
-                  <Link href={`/clients/${c.id}`} className="text-primary underline">
-                    {c.full_name}
-                  </Link>
-                  <span className="text-muted">עוד לא חתם/ה</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
 
       {/* My own calendar: only my sessions and clients. */}
       <CalendarBoard profile={profile} sp={sp} basePath={basePath} defaultFilter="mine" title={owner ? "הלו״ז שלי" : "יומן"} />
 
+      <Card title="דורש טיפול">
+        {pending.length > 0 && reports && (
+          <p className="text-[13px] text-muted">
+            <strong className="text-alert-ink">לדווח</strong> = טיפול שהמועד שלו עבר, ועוד לא סומן אם התקיים. לוחצים &quot;דיווח&quot; וכותבים
+            בקצרה מה עשיתם בטיפול, וזה מסמן שהוא התקיים. אם הטיפול בוטל, פותחים אותו ומסמנים ביטול. הסימון קובע את החיוב של המטופל, את
+            ניצול הכרטיסייה ואת ההתחשבנות החודשית שלך.
+          </p>
+        )}
+        {pending.length === 0 && renew.length === 0 && unsigned.length === 0 ? (
+          <p className="text-muted">אין כרגע משהו פתוח.</p>
+        ) : (
+          <ul className="flex flex-col gap-2 text-sm">
+            {pending.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center gap-2">
+                <span className="rounded bg-[#FBEBDD] px-2 py-0.5 text-[12px] text-[#7A3A0E]">לדווח</span>
+                <Link href={`/sessions/${s.id}`} className="text-primary underline">
+                  {s.client?.full_name} · {formatDateTime(s.starts_at)}
+                </Link>
+                {reports && (
+                  <span className="ms-auto">
+                    <ReportButton sessionId={s.id} />
+                  </span>
+                )}
+              </li>
+            ))}
+            {renew.map(({ c, st }) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-2">
+                <span className="rounded bg-[#FBF1DD] px-2 py-0.5 text-[12px] text-[#6B4A12]">כרטיסייה</span>
+                <Link href={`/clients/${c.id}`} className="text-primary underline">
+                  {c.full_name}
+                </Link>
+                <span className="text-muted">{st ? (st.remaining === 0 ? "נגמרה" : "נשאר מפגש אחד") : "אין כרטיסייה רשומה"}</span>
+              </li>
+            ))}
+            {unsigned.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-2">
+                <span className="rounded bg-[#E3F0F4] px-2 py-0.5 text-[12px] text-[#15505F]">הצהרה</span>
+                <Link href={`/clients/${c.id}`} className="text-primary underline">
+                  {c.full_name}
+                </Link>
+                <span className="text-muted">עוד לא חתם/ה</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+
       <MyClients profile={profile} tiles={false} showImport={owner} />
 
-      <Card title="תשלומים ומעקב">
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fit,minmax(160px,1fr))]">
-          <Tile icon="money" tone="sage" label="נגבה החודש" value={formatShekel(paidMonth)} sub="תשלומים שנרשמו במערכת" />
-          <Tile
-            icon="card"
-            label="לינקים פתוחים"
-            value={String(openReqs.length)}
-            sub={openReqs.length ? `${formatShekel(openReqs.reduce((n, r) => n + r.amount, 0))} ממתינים לתשלום` : "אין לינקים שממתינים"}
-            alert={openReqs.length > 0}
-          />
-        </div>
+      <Card title="תשלומים">
         <p className="text-[13px] text-muted">
-          לינק תשלום שולחים מהשורה של המטופל ברשימה למטה, או מדף המטופל. כשהמשלם משלם, Morning מוציא קבלה, והתשלום נרשם כאן ואצל
-          מתניה, משויך אליך.
+          <strong>לינק תשלום</strong> הוא קישור לתשלום באשראי שנשלח למטופל במייל. שולחים אותו מהכרטיס של המטופל ברשימה למעלה (&quot;בקשת
+          תשלום&quot; או &quot;הצעת חידוש&quot;). כשהמטופל משלם, Morning מוציא קבלה, והתשלום נרשם כאן לבד. תשלום במזומן או בביט רושמים
+          בדף המטופל.
         </p>
         {openReqs.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-semibold">נשלחו וממתינים לתשלום</span>
+            <span className="text-[13px] font-semibold">לינקים שנשלחו ועוד לא שולמו · {openReqs.length}</span>
             <ul className="flex flex-col gap-1.5 text-sm">
               {openReqs.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center gap-2">
@@ -278,8 +282,25 @@ export async function TherapistDashboard({
             </ul>
           </div>
         )}
+        {openReqs.length === 0 && <p className="text-sm text-muted">אין לינקי תשלום שמחכים לתשלום.</p>}
+        {pays.length > 0 && <span className="text-[13px] font-semibold">תשלומים אחרונים</span>}
         {pays.length > 0 && (
-          <div className="overflow-x-auto">
+          <ul className="flex flex-col divide-y divide-[#EDE4D3] text-sm md:hidden">
+            {pays.slice(0, 12).map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 py-2">
+                <span className="min-w-0">
+                  <span className="block font-semibold">{p.client?.full_name}</span>
+                  <span className="block text-[12px] text-muted">
+                    {formatDate(dayKey(new Date(p.paid_at)))} · {PAYMENT_LABEL[p.kind]} · {p.source === "manual" ? "נרשם ידנית" : "לינק תשלום"}
+                  </span>
+                </span>
+                <span className="shrink-0 font-semibold tabular-nums">{formatShekel(p.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {pays.length > 0 && (
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[560px] border-collapse text-sm">
               <thead>
                 <tr className="text-right text-[13px] text-muted">
