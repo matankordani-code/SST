@@ -7,6 +7,7 @@ import { MyClients, Th, Tile } from "@/components/my-clients";
 import { PAYMENT_LABEL, formatShekel, type PaymentMethod } from "@/lib/clients";
 import { StatusBadge } from "@/components/status-badge";
 import { ReportButton } from "@/components/report-panel";
+import { QuickMark } from "@/components/quick-mark";
 import { CalendarBoard } from "@/components/calendar-board";
 import { SESSION_SELECT, type CardUsage, type SessionRow } from "@/lib/sessions";
 import { cardStatus } from "@/lib/cards";
@@ -193,9 +194,10 @@ export async function TherapistDashboard({
                   {s.client?.full_name}
                 </Link>
                 <StatusBadge status={s.status} />
-                {reports && !s.status.startsWith("cancelled") && new Date(s.starts_at).getTime() <= nowMs + 3600_000 && (
-                  <span className="ms-auto">
-                    <ReportButton sessionId={s.id} label={s.status === "held" ? "דיווח / עריכה" : "דיווח"} />
+                {!s.status.startsWith("cancelled") && new Date(s.starts_at).getTime() <= nowMs + 3600_000 && (
+                  <span className="flex flex-wrap items-center gap-1.5 sm:ms-auto">
+                    {s.status === "planned" && <QuickMark sessionId={s.id} />}
+                    {reports && <ReportButton sessionId={s.id} label={s.status === "held" ? "סיכום / עריכה" : "סיכום"} />}
                   </span>
                 )}
               </li>
@@ -211,9 +213,9 @@ export async function TherapistDashboard({
       <Card title="דורש טיפול">
         {pending.length > 0 && reports && (
           <p className="text-[13px] text-muted">
-            <strong className="text-alert-ink">לדווח</strong> = טיפול שהמועד שלו עבר, ועוד לא סומן אם התקיים. לוחצים &quot;דיווח&quot; וכותבים
-            בקצרה מה עשיתם בטיפול, וזה מסמן שהוא התקיים. אם הטיפול בוטל, פותחים אותו ומסמנים ביטול. הסימון קובע את החיוב של המטופל, את
-            ניצול הכרטיסייה ואת ההתחשבנות החודשית שלך.
+            <strong className="text-alert-ink">לדווח</strong> = טיפול שהמועד שלו עבר, ועוד לא סומן אם התקיים. לוחצים &quot;✓ התקיים&quot; או
+            &quot;בוטל&quot; (ביטול מאוחר מחויב). &quot;סיכום&quot; = לכתוב בקצרה מה עשיתם, עכשיו או אחר כך. הסימון קובע את החיוב של
+            המטופל, את ניצול הכרטיסייה ואת ההתחשבנות החודשית שלך.
           </p>
         )}
         {pending.length === 0 && renew.length === 0 && unsigned.length === 0 ? (
@@ -221,16 +223,17 @@ export async function TherapistDashboard({
         ) : (
           <ul className="flex flex-col gap-2 text-sm">
             {pending.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center gap-2">
-                <span className="rounded bg-[#FBEBDD] px-2 py-0.5 text-[12px] text-[#7A3A0E]">לדווח</span>
-                <Link href={`/sessions/${s.id}`} className="text-primary underline">
-                  {s.client?.full_name} · {formatDateTime(s.starts_at)}
-                </Link>
-                {reports && (
-                  <span className="ms-auto">
-                    <ReportButton sessionId={s.id} />
-                  </span>
-                )}
+              <li key={s.id} className="flex flex-col gap-2 border-b border-[#EDE4D3] pb-2 sm:flex-row sm:flex-wrap sm:items-center">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="rounded bg-[#FBEBDD] px-2 py-0.5 text-[12px] text-[#7A3A0E]">לדווח</span>
+                  <Link href={`/sessions/${s.id}`} className="text-primary underline">
+                    {s.client?.full_name} · {formatDateTime(s.starts_at)}
+                  </Link>
+                </span>
+                <span className="flex flex-wrap items-center gap-1.5 sm:ms-auto">
+                  <QuickMark sessionId={s.id} />
+                  {reports && <ReportButton sessionId={s.id} label="סיכום" />}
+                </span>
               </li>
             ))}
             {renew.map(({ c, st }) => (
