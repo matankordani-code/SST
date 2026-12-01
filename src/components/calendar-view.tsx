@@ -637,8 +637,7 @@ function WhatsAppReminder({ ev, today, location }: { ev: CalEvent; today: string
   const self = ev.wa?.to && ev.wa.to === ev.title;
   const text =
     `היי ${first(ev.wa?.to ?? "")}, ` +
-    `תזכורת: ${when} בשעה ${ev.time} ${self ? "יש לך טיפול" : `יש טיפול ל${first(ev.title)}`}` +
-    `${ev.wa?.therapist ? ` אצל ${ev.wa.therapist}` : ""}` +
+    `מתזכר את המפגש ${self ? "שלך" : `של ${first(ev.title)}`} ${when} בשעה ${ev.time}` +
     `${location ? ` (${location})` : ""}. נתראה!`;
   return (
     <a
