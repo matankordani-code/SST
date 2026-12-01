@@ -5,7 +5,7 @@ import { Loading } from "@/components/loading";
 import { MyClients } from "@/components/my-clients";
 import { CalendarBoard } from "@/components/calendar-board";
 
-// "הקליניקה שלי", as in the prototype: tiles, my clients, then my own schedule.
+// "הקליניקה שלי": the month tiles, my own schedule, then my clients.
 export default function ClinicPage({ searchParams }: PageProps<"/owner/clinic">) {
   return (
     <Suspense fallback={<Loading />}>
@@ -19,8 +19,9 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const profile = await requireRole("owner");
   return (
     <AppShell profile={profile} active="/owner/clinic">
-      <MyClients profile={profile} showImport />
-      <CalendarBoard profile={profile} sp={sp} basePath="/owner/clinic" defaultFilter="mine" title="הלו״ז שלי" />
+      <MyClients profile={profile} showImport>
+        <CalendarBoard profile={profile} sp={sp} basePath="/owner/clinic" defaultFilter="mine" title="הלו״ז שלי" />
+      </MyClients>
     </AppShell>
   );
 }

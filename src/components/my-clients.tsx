@@ -24,11 +24,14 @@ export async function MyClients({
   profile,
   showImport = false,
   tiles = true,
+  children,
 }: {
   profile: Profile;
   showImport?: boolean;
   // The therapist dashboard has its own tiles.
   tiles?: boolean;
+  // Shown between the month tiles and the clients list ("הקליניקה שלי": the calendar).
+  children?: React.ReactNode;
 }) {
   const money = profile.perms.clients >= 1;
   const supabase = await createClient();
@@ -117,12 +120,20 @@ export async function MyClients({
       <div className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]">
         <Tile icon="check" tone="sage" label="טיפולים החודש" value={String(heldThisMonth)} sub={`התקיימו עד ${formatDate(today).slice(0, -5)}`} />
         <Tile icon="calendar" label="טיפולים בשבוע הזה" value={String(heldThisWeek)} sub={isOwner ? "היעד שלך: 8–12 בשבוע" : "שהתקיימו"} />
-        {isOwner && <Tile icon="money" tone="sand" label="הכנסות החודש" value={formatShekel(monthIncome)} sub="בודדים שהתקיימו + כרטיסיות שנרכשו" />}
+        {isOwner && <Tile icon="money" tone="sand" label="הכנסות החודש" value={formatShekel(monthIncome)} sub="טיפולים בודדים שהתקיימו (גם אם עוד לא שולמו) + כרטיסיות שנקנו" />}
         {money && (
-          <Tile icon="card" label="יתרות פתוחות" value={formatShekel(openTotal)} sub={openCount ? `${openCount} טיפולים בודדים שלא שולמו` : "הכול שולם"} alert={openTotal > 0} />
+          <Tile
+            icon="card"
+            label="ממתין לתשלום"
+            value={formatShekel(openTotal)}
+            sub={openCount ? `${openCount} טיפולים שהתקיימו ועוד לא שולמו` : "כל הטיפולים שהתקיימו שולמו"}
+            alert={openTotal > 0}
+          />
         )}
       </div>
       )}
+
+      {children}
 
       <Card
         title={`המטופלים שלי · ${clients.length}`}
@@ -185,7 +196,7 @@ export async function MyClients({
                     </div>
                     {money && (
                       <div>
-                        <dt className="text-[12px] text-muted">יתרה</dt>
+                        <dt className="text-[12px] text-muted">ממתין לתשלום</dt>
                         <dd>
                           {isCard ? (
                             <span className="text-muted">{card ? "שולם מראש" : "—"}</span>
@@ -372,7 +383,7 @@ export async function MyClients({
         )}
         {money && (
         <p className="text-[12px] text-muted">
-          יתרה פתוחה = מפגשים בודדים שהתקיימו (או בוטלו מאוחר) פחות תשלומים שהתקבלו, מאז תחילת העבודה במערכת. תשלום שהתקבל מחוץ
+          ממתין לתשלום (יתרה פתוחה) = מפגשים בודדים שהתקיימו (או בוטלו מאוחר) פחות תשלומים שהתקבלו, מאז תחילת העבודה במערכת. תשלום שהתקבל מחוץ
           למערכת (ביט, מזומן) רושמים בדף המטופל.
         </p>
         )}
