@@ -6,6 +6,8 @@ import readExcelFile from "read-excel-file/browser";
 import { parseSheet, type ImportRow } from "@/lib/import-parse";
 import { PAYMENT_LABEL, PAYMENT_METHODS, type PaymentMethod } from "@/lib/clients";
 import { importClientsAction, type ImportResult } from "./actions";
+import { isPilotSheet, parsePilotSheet, type PilotRow } from "@/lib/pilot-parse";
+import { PilotImporter } from "./pilot-importer";
 import { Field, inputClass } from "@/components/field";
 
 type Sheet = { sheet: string; data: unknown[][] };
@@ -13,10 +15,15 @@ type Sheet = { sheet: string; data: unknown[][] };
 export function Importer({
   therapists,
   defaultTherapistId,
+  clients,
+  today,
 }: {
   therapists: { id: string; display_name: string }[];
   defaultTherapistId: string;
+  clients: { id: string; full_name: string; therapist_id: string }[];
+  today: string;
 }) {
+  const [pilot, setPilot] = useState<PilotRow[] | null>(null);
   const [sheets, setSheets] = useState<Sheet[]>([]);
   const [sheetName, setSheetName] = useState("");
   const [rows, setRows] = useState<ImportRow[]>([]);
@@ -38,6 +45,17 @@ export function Importer({
     if (!file) return;
     try {
       const all = (await readExcelFile(file)) as Sheet[];
+      // The pilot template (phones, cards, weekly slots) has its own preview.
+      const p = all.find((s) => isPilotSheet(s.data as Parameters<typeof isPilotSheet>[0]));
+      if (p) {
+        const parsed = parsePilotSheet(p.data as Parameters<typeof parsePilotSheet>[0], today);
+        setPilot(parsed.rows);
+        setSheets([]);
+        setRows([]);
+        setError(parsed.error ?? (parsed.rows.length ? null : "לא נמצאו מטופלים בקובץ."));
+        return;
+      }
+      setPilot(null);
       setSheets(all);
       load(all[all.length - 1]?.sheet ?? "", all); // default: last (latest month) tab
     } catch {
@@ -93,6 +111,10 @@ export function Importer({
         <p role="alert" className="rounded-lg bg-alert-bg px-3 py-2 text-sm text-alert-ink">
           {error}
         </p>
+      )}
+
+      {pilot && pilot.length > 0 && (
+        <PilotImporter key={therapistId} initialRows={pilot} therapistId={therapistId} clients={clients} />
       )}
 
       {rows.length > 0 && !result && (
