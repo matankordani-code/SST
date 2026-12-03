@@ -15,7 +15,7 @@ export function NewSessionForm({
   defaultDate: string;
 }) {
   const [state, action, pending] = useActionState(createSessionAction, undefined);
-  const [repeat, setRepeat] = useState(false);
+  const [repeat, setRepeat] = useState("0");
 
   if (clients.length === 0) {
     return (
@@ -62,19 +62,23 @@ export function NewSessionForm({
 
       <fieldset className="flex flex-col gap-3 rounded-lg bg-sand p-3">
         <legend className="sr-only">מפגש קבוע</legend>
-        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[15px]">
-          <input
-            type="checkbox"
+        <Field label="חוזר">
+          <select
             name="repeat"
-            checked={repeat}
-            onChange={(e) => setRepeat(e.target.checked)}
-            className="size-5 accent-primary"
-          />
-          טיפול קבוע, כל שבוע באותו יום ושעה
-        </label>
-        {repeat && (
+            value={repeat}
+            onChange={(e) => setRepeat(e.target.value)}
+            className={inputClass + " max-w-60 bg-white"}
+          >
+            <option value="0">לא חוזר (פעם אחת)</option>
+            <option value="1">כל שבוע</option>
+            <option value="2">כל שבועיים</option>
+          </select>
+        </Field>
+        {repeat !== "0" && (
           <>
-            <input type="hidden" name="count" value={12} />
+            <Field label="עד תאריך (לא חובה)">
+              <input name="until" type="date" className={inputClass + " max-w-60 bg-white"} />
+            </Field>
             <p className="text-[13px] text-muted">
               הטיפול נשאר קבוע ביומן בלי תאריך סיום. ביטול חד-פעמי מוחקים מהיומן, ומטופל שמפסיק מסירים בלחיצה על &quot;הסרה מהלו״ז
               מכאן והלאה&quot;.

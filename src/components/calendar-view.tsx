@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { createSessionAction, moveSessionAction, removeSeriesFromAction, removeSessionAction } from "@/app/sessions/actions";
+import { changeSeriesFromAction, createSessionAction, moveSessionAction, removeSeriesFromAction, removeSessionAction } from "@/app/sessions/actions";
 import { STATUS_LABEL, type SessionStatus } from "@/lib/sessions";
 
 export type CalView = "day" | "week" | "month";
@@ -517,11 +517,7 @@ function BookForm({
         משך (דקות)
         <input type="number" name="duration_min" min={15} max={240} defaultValue={60} className={field} />
       </label>
-      <label className="flex min-h-11 flex-wrap items-center gap-2 text-sm">
-        <input type="checkbox" name="repeat" className="size-5 accent-primary" />
-        טיפול קבוע כל שבוע (בלי תאריך סיום)
-        <input type="hidden" name="count" value={12} />
-      </label>
+      <RepeatFields />
       {state?.error && (
         <p role="alert" className="rounded-lg bg-alert-bg px-3 py-2 text-sm text-alert-ink">
           {state.error}
@@ -588,7 +584,7 @@ function EventDetails({
       {movable(ev) && (
         <>
           <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
-            <p className="text-sm font-semibold">שינוי יום ושעה</p>
+            <p className="text-sm font-semibold">{ev.series ? "שינוי יום ושעה · רק הטיפול הזה" : "שינוי יום ושעה"}</p>
             <div className="grid grid-cols-2 gap-2">
               <input type="date" value={day} onChange={(e) => setDay(e.target.value)} aria-label="תאריך חדש" className={field} />
               <input type="time" value={time} step={300} onChange={(e) => setTime(e.target.value)} aria-label="שעה חדשה" className={field} />
@@ -603,6 +599,7 @@ function EventDetails({
             </button>
             {mailOn && <p className="text-[12px] text-muted">המטופל יקבל הודעה במייל על השינוי.</p>}
           </div>
+          <ChangeFrom ev={ev} />
           <button
             type="button"
             disabled={busy}
@@ -666,5 +663,72 @@ function WhatsAppReminder({ ev, today, location }: { ev: CalEvent; today: string
       </svg>
       תזכורת בוואטסאפ ל{first(ev.wa?.to ?? "")}
     </a>
+  );
+}
+
+// Repeat: once / every week / every 2 weeks, and an optional end date.
+function RepeatFields({ defaultRepeat = "0", defaultUntil = "" }: { defaultRepeat?: string; defaultUntil?: string }) {
+  const [repeat, setRepeat] = useState(defaultRepeat);
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <label className={label}>
+        חוזר
+        <select name="repeat" value={repeat} onChange={(e) => setRepeat(e.target.value)} className={field}>
+          <option value="0">לא חוזר (פעם אחת)</option>
+          <option value="1">כל שבוע</option>
+          <option value="2">כל שבועיים</option>
+        </select>
+      </label>
+      {repeat !== "0" && (
+        <label className={label}>
+          עד תאריך (לא חובה)
+          <input type="date" name="until" defaultValue={defaultUntil} className={field} />
+        </label>
+      )}
+      {repeat !== "0" && (
+        <p className="col-span-2 text-[12px] text-muted">בלי תאריך סיום הטיפול נשאר קבוע ביומן עד שתסיר אותו.</p>
+      )}
+    </div>
+  );
+}
+
+// "This and following": from this session on, a new day/time (like Google Calendar).
+function ChangeFrom({ ev }: { ev: CalEvent }) {
+  const [open, setOpen] = useState(false);
+  const [state, action, pending] = useActionState(changeSeriesFromAction.bind(null, ev.id), undefined);
+  if (state?.ok) return <p className="rounded-xl bg-[#E4F1E6] px-3 py-2 text-sm text-[#22582C]">הלו״ז עודכן מהתאריך החדש והלאה ✓</p>;
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="min-h-11 rounded-lg border border-primary bg-white text-primary">
+        {ev.series ? "שינוי הטיפול הקבוע מכאן והלאה" : "להפוך לטיפול קבוע"}
+      </button>
+    );
+  return (
+    <form action={action} className="flex flex-col gap-3 rounded-xl border border-primary bg-[#EEF5F7] p-3">
+      <p className="text-sm font-semibold">{ev.series ? `מ-${dm(ev.day)} והלאה` : "טיפול קבוע מהתאריך הזה"}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <label className={label}>
+          מתאריך
+          <input type="date" name="date" required defaultValue={ev.day} className={field} />
+        </label>
+        <label className={label}>
+          שעה
+          <input type="time" name="time" required step={300} defaultValue={ev.time} className={field} />
+        </label>
+      </div>
+      <RepeatFields defaultRepeat="1" />
+      <p className="text-[12px] text-muted">
+        הטיפולים {ev.series ? "הקבועים" : ""} מ-{dm(ev.day)} והלאה יוחלפו בלו״ז החדש. הטיפולים שלפני כן לא משתנים.
+      </p>
+      {state?.error && <p role="alert" className="rounded-lg bg-alert-bg px-3 py-2 text-sm text-alert-ink">{state.error}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={pending} className="min-h-11 flex-1 rounded-lg bg-primary font-semibold text-white disabled:opacity-60">
+          {pending ? "שומר…" : "שמירה"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="min-h-11 rounded-lg border border-field bg-white px-4">
+          ביטול
+        </button>
+      </div>
+    </form>
   );
 }

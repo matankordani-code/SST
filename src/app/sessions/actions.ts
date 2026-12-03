@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { notifyCancelled, notifyMoved, sessionContact } from "@/lib/session-mail";
 import { createClient } from "@/lib/supabase/server";
 import { isSessionStatus, type SessionStatus } from "@/lib/sessions";
-import { addDays, israelToUtc, isDayKey, weekStart } from "@/lib/time";
+import { addDays, dayKey, israelToUtc, isDayKey, weekStart } from "@/lib/time";
 
 export type FormState = { error?: string; ok?: boolean } | undefined;
 
@@ -16,31 +16,51 @@ function text(fd: FormData, key: string) {
 }
 
 const TIME_RE = /^\d{2}:\d{2}$/;
+const WEEKS_AHEAD = 12;
+
+// "0" = once, "1" = every week, "2" = every 2 weeks ("on" from older forms = every week).
+function repeatOf(fd: FormData): number {
+  const v = text(fd, "repeat");
+  if (v === "on") return 1;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n <= 4 ? n : 0;
+}
+
+// The dates of a recurring series: from the first date, every N weeks, up to
+// 12 weeks ahead (the night job books further) and not after the end date.
+function seriesDays(first: string, every: number, until: string | null): string[] {
+  const horizon = addDays(dayKey(new Date()), WEEKS_AHEAD * 7);
+  const days: string[] = [];
+  for (let d = first; d <= horizon && (!until || d <= until) && days.length < 60; d = addDays(d, 7 * every)) days.push(d);
+  if (days.length === 0) days.push(first);
+  return days;
+}
 
 export async function createSessionAction(_: FormState, fd: FormData): Promise<FormState> {
   const clientId = text(fd, "client_id");
   const date = text(fd, "date");
   const time = text(fd, "time");
   const duration = Number(text(fd, "duration_min") || 60);
-  const repeat = fd.get("repeat") === "on";
-  const count = repeat ? Number(text(fd, "count") || 1) : 1;
+  const every = repeatOf(fd);
+  const until = isDayKey(text(fd, "until")) ? text(fd, "until") : null;
 
   if (!clientId) return { error: "בחר מטופל." };
   if (!isDayKey(date) || !TIME_RE.test(time)) return { error: "תאריך או שעה לא תקינים." };
   if (!Number.isInteger(duration) || duration < 15 || duration > 240)
     return { error: "משך המפגש צריך להיות בין 15 ל-240 דקות." };
-  if (!Number.isInteger(count) || count < 1 || count > 52)
-    return { error: "מספר המפגשים הקבועים צריך להיות בין 1 ל-52." };
+  if (until && until < date) return { error: "תאריך הסיום לפני התאריך הראשון." };
 
-  const seriesId = count > 1 ? crypto.randomUUID() : null;
-  const rows = Array.from({ length: count }, (_, i) => ({
+  const days = every ? seriesDays(date, every, until) : [date];
+  const seriesId = every ? crypto.randomUUID() : null;
+  const rows = days.map((d) => ({
     client_id: clientId,
-    starts_at: israelToUtc(addDays(date, i * 7), time).toISOString(),
+    starts_at: israelToUtc(d, time).toISOString(),
     duration_min: duration,
     series_id: seriesId,
   }));
 
   const supabase = await createClient();
+  if (seriesId) await supabase.rpc("save_session_series", { p_id: seriesId, p_client: clientId, p_interval: every, p_ends_on: until });
   // therapist_id and price are filled by a DB trigger from the client.
   const { error } = await supabase.from("sessions").insert(rows as never);
   if (error) return { error: "הקביעה נכשלה. ודא שהמטופל שייך לך ונסה שוב." };
@@ -166,6 +186,43 @@ export async function removeSeriesFromAction(sessionId: string) {
   const count = deleted?.length ?? 0;
   if (count > 0 && contact && new Date(contact.startsAt) > new Date()) after(() => notifyCancelled(contact, count));
   refresh();
+}
+
+// Calendar board, like "this and following events": from this session on, the
+// client comes on a new day/time (and repeat). Later planned sessions of the
+// series are removed and a new series starts on the new date.
+export async function changeSeriesFromAction(sessionId: string, _: FormState, fd: FormData): Promise<FormState> {
+  const date = text(fd, "date");
+  const time = text(fd, "time");
+  const every = Math.max(1, repeatOf(fd));
+  const until = isDayKey(text(fd, "until")) ? text(fd, "until") : null;
+  if (!isDayKey(date) || !TIME_RE.test(time)) return { error: "תאריך או שעה לא תקינים." };
+  if (until && until < date) return { error: "תאריך הסיום לפני התאריך החדש." };
+
+  const supabase = await createClient();
+  const { data: s } = await supabase
+    .from("sessions")
+    .select("client_id, series_id, starts_at, duration_min")
+    .eq("id", sessionId)
+    .maybeSingle();
+  if (!s) return { error: "הטיפול לא נמצא." };
+
+  // Remove this one and the later planned ones in the series.
+  const del = supabase.from("sessions").delete().eq("status", "planned").gte("starts_at", s.starts_at);
+  await (s.series_id ? del.eq("series_id", s.series_id) : del.eq("id", sessionId));
+
+  const seriesId = crypto.randomUUID();
+  await supabase.rpc("save_session_series", { p_id: seriesId, p_client: s.client_id, p_interval: every, p_ends_on: until });
+  const rows = seriesDays(date, every, until).map((d) => ({
+    client_id: s.client_id,
+    starts_at: israelToUtc(d, time).toISOString(),
+    duration_min: s.duration_min,
+    series_id: seriesId,
+  }));
+  const { error } = await supabase.from("sessions").insert(rows as never);
+  if (error) return { error: "השינוי נכשל. נסה שוב." };
+  refresh();
+  return { ok: true };
 }
 
 export async function addCardAction(clientId: string, fd: FormData) {
