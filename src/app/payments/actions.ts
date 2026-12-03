@@ -7,7 +7,7 @@ import { isPaymentMethod } from "@/lib/clients";
 import { isDayKey, israelToUtc } from "@/lib/time";
 import { morningMode } from "@/lib/morning";
 import { createPaymentRequest } from "@/lib/payment-request";
-import { paymentRequestEmail, sendEmail } from "@/lib/email";
+import { ALL_EMAILS_PAUSED, paymentRequestEmail, sendEmail } from "@/lib/email";
 
 export type FormState = { error?: string } | undefined;
 
@@ -36,6 +36,7 @@ export async function sendPaymentLinkAction(clientId: string, kind: string): Pro
   const res = await createPaymentRequest(supabase, clientId, kind);
   if (!res.ok) return { error: res.error };
   refresh();
+  if (ALL_EMAILS_PAUSED) return { sent: "הקישור נוצר ולא נשלח (שליחת מיילים מושהית). אפשר להעתיק אותו מדף המטופל ולשלוח בוואטסאפ." };
   if (!res.payerEmail) return { sent: "הקישור נוצר. אין מייל למשלם, אפשר להעתיק אותו מדף המטופל." };
   if (morningMode() !== "production") return { sent: "הקישור נוצר (סביבת בדיקה של Morning, לא נשלח למשלם)." };
   const mail = paymentRequestEmail({ toName: res.payerName, description: res.description, amount: res.amount, url: res.url });

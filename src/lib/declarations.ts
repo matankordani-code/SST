@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import type { createClient } from "@/lib/supabase/server";
 import { siteUrl } from "@/lib/site";
-import { sendEmail } from "@/lib/email";
+import { ALL_EMAILS_PAUSED, sendEmail } from "@/lib/email";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 export type DeclarationKind = "health" | "parental";
@@ -81,7 +81,8 @@ export async function sendHealthDeclaration(supabase: Supabase, clientId: string
 
   const to = form === "minor" ? (client.payer?.email ?? client.email) : (client.email ?? client.payer?.email);
   const toName = form === "minor" ? (client.payer?.full_name ?? client.full_name) : client.full_name;
-  if (!to) return { url: res.url, sentTo: null };
+  // Emails paused: the link is shown once, to copy and send by hand.
+  if (!to || ALL_EMAILS_PAUSED) return { url: res.url, sentTo: null };
   const first = client.full_name.split(" ")[0];
   const ok = await sendEmail({
     to,

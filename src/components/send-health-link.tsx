@@ -50,7 +50,7 @@ export function SendHealthLink({ clientId, suggested }: { clientId: string; sugg
               ? `✓ נשלח במייל ל-${state.sentTo}. אפשר גם:`
               : state.failed
                 ? `השליחה במייל ל-${state.failed} נכשלה. שלח/י את הקישור (מוצג פעם אחת):`
-                : "אין מייל במערכת. שלח/י את הקישור (מוצג פעם אחת):"}</span>
+                : "לא נשלח במייל (שליחת מיילים מושהית, או שאין מייל). שלח/י את הקישור בוואטסאפ (מוצג פעם אחת):"}</span>
           <button
             type="button"
             onClick={async () => {

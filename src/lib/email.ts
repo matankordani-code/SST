@@ -14,6 +14,13 @@ const resendKey = () => (process.env.RESEND_API_KEY ?? "").trim();
 // declaration link) still go. Set to false to turn them back on.
 export const CLIENT_EMAILS_PAUSED = true;
 
+// Owner's request (2026-12-04, pilot): the system sends NO email at all until
+// he decides: not to clients (payment links, health declarations) and not to
+// therapists (monthly reminders). Links are still created and can be copied
+// and sent by hand (WhatsApp). Login codes are sent by Supabase, not here,
+// and keep working. Set to false to send emails again.
+export const ALL_EMAILS_PAUSED = true;
+
 export function emailConfigured() {
   return Boolean(resendKey());
 }
@@ -29,6 +36,10 @@ export async function sendEmail(input: {
   // An action button (e.g. "לתשלום"), shown under the text.
   link?: { label: string; url: string };
 }): Promise<boolean> {
+  if (ALL_EMAILS_PAUSED) {
+    console.info("Email not sent (emails are paused):", input.subject);
+    return false;
+  }
   const key = resendKey();
   if (!key) {
     console.warn("Email skipped: RESEND_API_KEY is not set");

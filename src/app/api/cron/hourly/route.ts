@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { CLIENT_EMAILS_PAUSED, emailConfigured, reminderEmail, sendEmail, settlementEmail } from "@/lib/email";
+import { ALL_EMAILS_PAUSED, CLIENT_EMAILS_PAUSED, emailConfigured, reminderEmail, sendEmail, settlementEmail } from "@/lib/email";
 import { addDays, addMonths, dayKey, formatMonth, timeOf } from "@/lib/time";
 
 // Called every hour by Supabase (pg_cron + pg_net).
@@ -14,6 +14,7 @@ export async function GET() {
   const secret = process.env.CRON_SECRET ?? "";
   if (secret.length < 32) return NextResponse.json({ skipped: "CRON_SECRET is not set" });
   if (!emailConfigured()) return NextResponse.json({ skipped: "RESEND_API_KEY is not set" });
+  if (ALL_EMAILS_PAUSED) return NextResponse.json({ skipped: "emails are paused" });
 
   // No login here: the database functions check the same secret.
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
