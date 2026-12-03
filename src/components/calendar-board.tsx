@@ -116,6 +116,7 @@ export async function CalendarBoard({
     status: s.status,
     past: new Date(s.starts_at).getTime() < now,
     color: filter === "all" ? (colorOf.get(s.therapist_id) ?? "#2F5D73") : "#2F5D73",
+    series: !!s.series_id,
     wa: {
       phone: contact.get(s.client_id)?.phone ?? "",
       to: contact.get(s.client_id)?.to ?? "",

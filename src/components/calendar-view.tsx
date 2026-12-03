@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { createSessionAction, moveSessionAction, removeSessionAction } from "@/app/sessions/actions";
+import { createSessionAction, moveSessionAction, removeSeriesFromAction, removeSessionAction } from "@/app/sessions/actions";
 import { STATUS_LABEL, type SessionStatus } from "@/lib/sessions";
 
 export type CalView = "day" | "week" | "month";
@@ -19,6 +19,8 @@ export type CalEvent = {
   capacity?: number;
   past: boolean;
   color: string;
+  // Part of a weekly series (can be removed from here on).
+  series?: boolean;
   // Sessions: who gets a WhatsApp reminder (parent or client) and the therapist.
   wa?: { phone: string; to: string; therapist: string };
 };
@@ -148,7 +150,7 @@ export function CalendarView({
           {panel.kind === "book" ? (
             <BookForm day={panel.day} time={panel.time} clients={clients} onDone={close} mailOn={mailOn} />
           ) : (
-            <EventDetails ev={panel.ev} busy={busy} mailOn={mailOn} today={today} location={location} onMove={(d, t) => move(panel.ev, d, t)} onRemove={() => start(async () => { await removeSessionAction(panel.ev.id); close(); })} />
+            <EventDetails ev={panel.ev} busy={busy} mailOn={mailOn} today={today} location={location} onMove={(d, t) => move(panel.ev, d, t)} onRemove={() => start(async () => { await removeSessionAction(panel.ev.id); close(); })} onRemoveSeries={() => start(async () => { await removeSeriesFromAction(panel.ev.id); close(); })} />
           )}
         </Sheet>
       )}
@@ -517,9 +519,8 @@ function BookForm({
       </label>
       <label className="flex min-h-11 flex-wrap items-center gap-2 text-sm">
         <input type="checkbox" name="repeat" className="size-5 accent-primary" />
-        קבוע כל שבוע, במשך
-        <input type="number" name="count" min={2} max={52} defaultValue={4} aria-label="מספר שבועות" className="min-h-9 w-16 rounded-lg border border-field bg-white px-2" />
-        שבועות
+        טיפול קבוע כל שבוע (בלי תאריך סיום)
+        <input type="hidden" name="count" value={12} />
       </label>
       {state?.error && (
         <p role="alert" className="rounded-lg bg-alert-bg px-3 py-2 text-sm text-alert-ink">
@@ -544,6 +545,7 @@ function EventDetails({
   location,
   onMove,
   onRemove,
+  onRemoveSeries,
 }: {
   ev: CalEvent;
   busy: boolean;
@@ -552,6 +554,7 @@ function EventDetails({
   location: string;
   onMove: (day: string, time: string) => void;
   onRemove: () => void;
+  onRemoveSeries: () => void;
 }) {
   const [day, setDay] = useState(ev.day);
   const [time, setTime] = useState(ev.time);
@@ -606,8 +609,20 @@ function EventDetails({
             onClick={() => window.confirm(`לבטל ולמחוק את הטיפול של ${ev.title} (${dm(ev.day)} ${ev.time})?${mailOn ? "\nהמטופל יקבל הודעה במייל." : ""}`) && onRemove()}
             className="min-h-11 rounded-lg border border-[#C9A48A] bg-white text-alert-ink disabled:opacity-50"
           >
-            מחיקת הטיפול
+            {ev.series ? "ביטול הטיפול הזה בלבד" : "מחיקת הטיפול"}
           </button>
+          {ev.series && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                window.confirm(`להסיר את ${ev.title} מהלו״ז הקבוע, מ-${dm(ev.day)} והלאה?\nכל הטיפולים העתידיים שלו בסדרה יימחקו.`) && onRemoveSeries()
+              }
+              className="min-h-11 rounded-lg border border-[#C9A48A] bg-white text-alert-ink disabled:opacity-50"
+            >
+              הסרה מהלו״ז מכאן והלאה
+            </button>
+          )}
         </>
       )}
     </div>

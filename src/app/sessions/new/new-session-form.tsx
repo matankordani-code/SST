@@ -70,19 +70,16 @@ export function NewSessionForm({
             onChange={(e) => setRepeat(e.target.checked)}
             className="size-5 accent-primary"
           />
-          מפגש קבוע, כל שבוע באותו יום ושעה
+          טיפול קבוע, כל שבוע באותו יום ושעה
         </label>
         {repeat && (
-          <Field label="כמה מפגשים לקבוע מראש">
-            <input
-              name="count"
-              type="number"
-              min={2}
-              max={52}
-              defaultValue={10}
-              className={inputClass + " max-w-40 bg-white"}
-            />
-          </Field>
+          <>
+            <input type="hidden" name="count" value={12} />
+            <p className="text-[13px] text-muted">
+              הטיפול נשאר קבוע ביומן בלי תאריך סיום. ביטול חד-פעמי מוחקים מהיומן, ומטופל שמפסיק מסירים בלחיצה על &quot;הסרה מהלו״ז
+              מכאן והלאה&quot;.
+            </p>
+          </>
         )}
       </fieldset>
 

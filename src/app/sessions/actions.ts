@@ -148,6 +148,26 @@ export async function removeSessionAction(sessionId: string) {
   refresh();
 }
 
+// Calendar board: a client stops coming. Removes this planned session and every
+// later planned one in its weekly series, and stays on the screen. Stopping the
+// series also stops the nightly top-up (it only extends series with a future session).
+export async function removeSeriesFromAction(sessionId: string) {
+  const supabase = await createClient();
+  const { data: s } = await supabase.from("sessions").select("series_id, starts_at").eq("id", sessionId).maybeSingle();
+  if (!s?.series_id) return removeSessionAction(sessionId);
+  const contact = await sessionContact(supabase, sessionId);
+  const { data: deleted } = await supabase
+    .from("sessions")
+    .delete()
+    .eq("series_id", s.series_id)
+    .eq("status", "planned")
+    .gte("starts_at", s.starts_at)
+    .select("id");
+  const count = deleted?.length ?? 0;
+  if (count > 0 && contact && new Date(contact.startsAt) > new Date()) after(() => notifyCancelled(contact, count));
+  refresh();
+}
+
 export async function addCardAction(clientId: string, fd: FormData) {
   const size = Number(text(fd, "size"));
   const amount = Number(text(fd, "amount_paid"));
