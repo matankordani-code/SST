@@ -12,7 +12,7 @@ export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
 // Prices from the spec, VAT included.
 export const DEFAULT_RATE = 350;
 export const CARD_PRICE: Record<"card4" | "card10", number> = {
-  card4: 1360,
+  card4: 1400,
   card10: 3200,
 };
 

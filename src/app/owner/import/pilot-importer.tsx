@@ -107,6 +107,15 @@ export function PilotImporter({
                           <input type="number" min={0} max={size} value={r.used} onChange={(e) => update(i, { used: Number(e.target.value) })} aria-label="נוצלו" className={cell + " w-16"} />
                           מתוך {size}
                         </span>
+                        <label className="flex min-h-9 items-center gap-1.5 text-[12px]">
+                          <input
+                            type="checkbox"
+                            checked={r.renewed}
+                            onChange={(e) => update(i, { renewed: e.target.checked, used: e.target.checked ? 0 : r.used })}
+                            className="size-4 accent-primary"
+                          />
+                          כרטיסייה חדשה נקנתה היום
+                        </label>
                         {r.usedRaw && <span className="max-w-48 text-[11px] text-muted">בקובץ: {r.usedRaw}</span>}
                       </span>
                     ) : (

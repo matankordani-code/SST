@@ -102,7 +102,7 @@ export async function ensureDemoData(admin: SupabaseClient): Promise<void> {
     cardClients.map((c) => ({
       client_id: c.id,
       size: c.payment_method === "card4" ? 4 : 10,
-      amount_paid: c.payment_method === "card4" ? 1360 : 3200,
+      amount_paid: c.payment_method === "card4" ? 1400 : 3200,
       purchased_on: day(-20, "10:00").slice(0, 10),
       paid_note: "דמו",
     })),

@@ -14,6 +14,7 @@ export type PilotRow = {
   method: PaymentMethod;
   rate: number;
   used: number; // sessions used on the current card
+  renewed: boolean; // a new card was bought today (counts as this month's income)
   weekday: number | null; // 0 = Sunday … 5 = Friday
   time: string; // "HH:MM" ("" = no weekly slot)
   duration: number;
@@ -123,6 +124,7 @@ export function parsePilotSheet(data: Cell[][], today: string): { rows: PilotRow
       method: m,
       rate: Number.isInteger(rate) && rate > 0 ? rate : 350,
       used: size ? parseUsed(usedRaw, size) : 0,
+      renewed: false,
       weekday: weekday >= 0 && t ? weekday : null,
       time: weekday >= 0 ? t : "",
       duration: Number.isInteger(duration) && duration >= 15 ? duration : 60,

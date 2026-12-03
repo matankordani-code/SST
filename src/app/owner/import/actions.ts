@@ -89,10 +89,11 @@ export async function importPilotAction(therapistId: string, rows: PilotRow[], d
         await supabase.rpc("reset_client_card", {
           p_client_id: id,
           p_size: size,
-          p_used: r.used,
+          p_used: r.renewed ? 0 : r.used,
           p_amount: r.rate * size,
           p_purchased: today,
-          p_note: "ייבוא מהאקסל",
+          // A card renewed today is real income; an imported running card is not.
+          p_note: r.renewed ? "חידוש כרטיסייה" : "ייבוא מהאקסל",
         });
       }
       done.add(name);
