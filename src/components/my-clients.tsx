@@ -5,7 +5,8 @@ import { myTherapistId } from "@/lib/view";
 import { CLIENT_SELECT, PAYMENT_LABEL, formatShekel, type ClientRow } from "@/lib/clients";
 import { cardStatus } from "@/lib/cards";
 import type { CardUsage } from "@/lib/sessions";
-import { addDays, addMonths, dayKey, formatDate, israelToUtc, monthOf, weekStart } from "@/lib/time";
+import { addDays, addMonths, dayKey, formatDate, israelToUtc, monthOf, timeOf, weekStart } from "@/lib/time";
+import { setClientActiveAction } from "@/app/clients/actions";
 import { Card } from "@/components/app-shell";
 import { SendLinkButton } from "@/components/send-link-button";
 import { ReportButton } from "@/components/report-panel";
@@ -25,12 +26,15 @@ export async function MyClients({
   profile,
   showImport = false,
   tiles = true,
+  showInactive = false,
   children,
 }: {
   profile: Profile;
   showImport?: boolean;
   // The therapist dashboard has its own tiles.
   tiles?: boolean;
+  // The clients page also lists clients who are not active, to bring back.
+  showInactive?: boolean;
   // Shown between the month tiles and the clients list ("הקליניקה שלי": the calendar).
   children?: React.ReactNode;
 }) {
@@ -79,6 +83,39 @@ export async function MyClients({
     // Invoice contact (migration 0022); empty before it runs.
     supabase.from("clients").select("id, invoice_email, invoice_phone").in("id", ids),
   ]);
+  // Each client's next planned session (and whether it is a fixed weekly one).
+  const [{ data: nextData }, { data: inactiveData }] = await Promise.all([
+    supabase
+      .from("sessions")
+      .select("client_id, starts_at, series_id")
+      .in("client_id", ids)
+      .eq("status", "planned")
+      .gte("starts_at", now.toISOString())
+      .order("starts_at"),
+    showInactive
+      ? supabase.from("clients").select("id, full_name").eq("therapist_id", myId).eq("is_active", false).order("full_name")
+      : Promise.resolve({ data: [] }),
+  ]);
+  const nextByClient = new Map<string, { starts_at: string; series_id: string | null }>();
+  for (const n of (nextData ?? []) as { client_id: string; starts_at: string; series_id: string | null }[]) {
+    if (!nextByClient.has(n.client_id)) nextByClient.set(n.client_id, n);
+  }
+  const DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+  const slotText = (id: string) => {
+    const n = nextByClient.get(id);
+    if (!n) return "אין טיפול קבוע ביומן";
+    const d = new Date(n.starts_at);
+    const day = dayKey(d);
+    const when = `${DAYS[new Date(`${day}T12:00:00Z`).getUTCDay()]} ${timeOf(d)}`;
+    const date = formatDate(day).slice(0, -5);
+    return n.series_id ? `קבוע: ${when} · הבא ${date}` : `הבא: ${when}, ${date}`;
+  };
+  const inactive = (inactiveData ?? []) as { id: string; full_name: string }[];
+  const waLink = (phone: string | null) => {
+    const d = (phone ?? "").replace(/\D/g, "");
+    const n = d.startsWith("972") ? d : d.startsWith("0") ? `972${d.slice(1)}` : "";
+    return n.length >= 11 ? `https://wa.me/${n}` : null;
+  };
   const invoice = new Map(
     ((invoiceData ?? []) as { id: string; invoice_email: string | null; invoice_phone: string | null }[]).map((r) => [r.id, r]),
   );
@@ -185,6 +222,7 @@ export async function MyClients({
                         {c.full_name}
                       </Link>
                       <p className="text-[13px] text-muted">{c.payer ? `הורה: ${c.payer.full_name}` : "עצמאי/ת"}</p>
+                      <p className="mt-0.5 text-[13px] font-medium text-primary">{slotText(c.id)}</p>
                     </div>
                     <span className="shrink-0 rounded-full bg-sand px-2.5 py-1 text-[12px] tabular-nums text-primary">{heldMonth} החודש</span>
                   </div>
@@ -201,6 +239,16 @@ export async function MyClients({
                       invoicePhone: invoice.get(c.id)?.invoice_phone ?? null,
                     }}
                   />
+                  {waLink(c.payer ? c.payer.phone : c.phone) && (
+                    <a
+                      href={waLink(c.payer ? c.payer.phone : c.phone)!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-h-10 items-center justify-center rounded-lg border border-[#1F8F4E] text-sm font-semibold text-[#17703C] hover:bg-[#EAF6EE]"
+                    >
+                      צ&apos;אט בוואטסאפ{c.payer ? ` עם ${c.payer.full_name.split(" ")[0]}` : ""}
+                    </a>
+                  )}
 
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
                     <div>
@@ -294,6 +342,7 @@ export async function MyClients({
                   {money && <Th>תעריף</Th>}
                   <Th>טיפולים החודש</Th>
                   {reports && <Th>טיפול אחרון</Th>}
+                  <Th>טיפול הבא</Th>
                   <Th>אופן תשלום</Th>
                   <Th>מצב כרטיסייה</Th>
                   {money && <Th>חשבוניות ויתרה</Th>}
@@ -344,6 +393,7 @@ export async function MyClients({
                           )}
                         </td>
                       )}
+                      <td className="px-2 py-3 text-[13px]">{slotText(c.id)}</td>
                       <td className="px-2 py-3">{PAYMENT_LABEL[c.payment_method]}</td>
                       <td className="px-2 py-3 text-[13px]">
                         {!isCard ? "—" : card ? (
@@ -392,6 +442,7 @@ export async function MyClients({
                   {reports && <td />}
                   <td />
                   <td />
+                  <td />
                   {money && <td className="px-2 py-2.5 tabular-nums">{openTotal > 0 ? `פתוח: ${formatShekel(openTotal)}` : ""}</td>}
                   {money && <td />}
                 </tr>
@@ -399,6 +450,25 @@ export async function MyClients({
             </table>
           </div>
           </ClientFilter>
+        )}
+        {showInactive && inactive.length > 0 && (
+          <details className="rounded-xl border border-line bg-sand p-3 text-sm">
+            <summary className="min-h-9 cursor-pointer font-semibold">לא פעילים · {inactive.length}</summary>
+            <ul className="mt-2 flex flex-col divide-y divide-[#EDE4D3]">
+              {inactive.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-2 py-2">
+                  <Link href={`/clients/${c.id}`} className="text-primary underline">
+                    {c.full_name}
+                  </Link>
+                  <form action={setClientActiveAction.bind(null, c.id, true)}>
+                    <button type="submit" className="min-h-9 rounded-lg border border-primary bg-white px-3 text-[13px] text-primary">
+                      החזרה לפעילים
+                    </button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
         {money && (
         <p className="text-[12px] text-muted">

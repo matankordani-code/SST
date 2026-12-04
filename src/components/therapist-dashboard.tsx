@@ -3,7 +3,7 @@ import type { Profile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { NO_ID, myTherapistId } from "@/lib/view";
 import { Card } from "@/components/app-shell";
-import { MyClients, Th, Tile } from "@/components/my-clients";
+import { Th, Tile } from "@/components/my-clients";
 import { PAYMENT_LABEL, formatShekel, type PaymentMethod } from "@/lib/clients";
 import { StatusBadge } from "@/components/status-badge";
 import { ReportButton } from "@/components/report-panel";
@@ -259,7 +259,18 @@ export async function TherapistDashboard({
       </Card>
 
 
-      <MyClients profile={profile} tiles={false} showImport={owner} />
+      <Card
+        title={instructor ? "התלמידים שלי" : "המטופלים שלי"}
+        actions={
+          <Link href="/clients" className="flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-white hover:bg-primary-dark">
+            לרשימה המלאה
+          </Link>
+        }
+      >
+        <p className="text-sm text-muted">
+          {clients.length} פעילים. ברשימה: חיפוש, סינון, טיפול קבוע וטיפול הבא, וואטסאפ, כרטיסייה ותשלום.
+        </p>
+      </Card>
 
       <Card title="תשלומים">
         <p className="text-[13px] text-muted">

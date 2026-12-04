@@ -71,6 +71,7 @@ const BY_HREF: Record<string, keyof typeof PATHS> = {
   "/today": "today",
   "/calendar": "calendar",
   "/owner/clinic": "people",
+  "/clients": "user",
   "/month": "month",
   "/club": "club",
   "/owner/income": "income",

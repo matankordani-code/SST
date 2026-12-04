@@ -137,6 +137,13 @@ export async function updateFileAction(clientId: string, fd: FormData) {
   refresh();
 }
 
+// "המטופלים שלי": move a client back to active (or out of it).
+export async function setClientActiveAction(clientId: string, active: boolean) {
+  const supabase = await createClient();
+  await supabase.from("clients").update({ is_active: active }).eq("id", clientId);
+  refresh();
+}
+
 export async function setShareAction(clientId: string, shared: boolean) {
   const supabase = await createClient();
   await supabase
