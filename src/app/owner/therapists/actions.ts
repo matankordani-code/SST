@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 export type FormState = { error?: string; ok?: string } | undefined;
 
 const STATUSES = ["exempt", "licensed", "company", "nonprofit"] as const;
-const SPLITS = ["split_260_90", "full", "per_lesson"] as const;
+const SPLITS = ["split_190", "split_220", "split_260_90", "full", "per_lesson"] as const;
 
 function text(fd: FormData, key: string) {
   const v = fd.get(key);
@@ -32,7 +32,7 @@ export async function addTherapistAction(_: FormState, fd: FormData): Promise<Fo
     .insert({
       display_name: name,
       business_status: pick(text(fd, "business_status"), STATUSES, "exempt"),
-      split: isInstructor ? "per_lesson" : pick(text(fd, "split"), SPLITS, "split_260_90"),
+      split: isInstructor ? "per_lesson" : pick(text(fd, "split"), SPLITS, "split_190"),
       per_lesson_pay: isInstructor ? (Number.isInteger(pay) && pay > 0 ? pay : 100) : null,
     })
     .select("id")

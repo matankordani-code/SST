@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PAYMENT_LABEL, type PaymentMethod } from "@/lib/clients";
 import { STATUS_LABEL, type SessionStatus } from "@/lib/sessions";
 import { addMonths, dayKey, formatDate, isDayKey, israelToUtc, isMonthKey, timeOf } from "@/lib/time";
+import { therapistShare } from "@/lib/therapists";
 
 type Row = {
   starts_at: string;
@@ -68,10 +69,8 @@ export async function GET(request: NextRequest) {
   let billed = 0, staff = 0;
   const lines = rows.map((r) => {
     const split = r.therapist?.split;
-    const toStaff =
-      r.status !== "held" || split === "full"
-        ? 0
-        : Math.min(split === "per_lesson" ? (r.therapist?.per_lesson_pay ?? 100) : 260, r.price);
+    // As before: "full" therapists are not counted as staff cost here.
+    const toStaff = r.status !== "held" || split === "full" ? 0 : therapistShare(split, r.price, r.therapist?.per_lesson_pay);
     billed += r.price;
     staff += toStaff;
     const d = new Date(r.starts_at);

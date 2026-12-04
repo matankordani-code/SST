@@ -12,6 +12,7 @@ import { SETTLEMENT_LABEL, totals, type Settlement, type SettlementLine } from "
 import { addMonths, formatDateTime, formatMonth, isMonthKey, monthOf } from "@/lib/time";
 import { setStatusAction } from "./actions";
 import { ApproveButton, InvoiceForm } from "./forms";
+import { SPLIT_SHARE } from "@/lib/therapists";
 
 export default function MonthPage({ searchParams }: PageProps<"/month">) {
   return (
@@ -188,7 +189,7 @@ async function Content({
             ? "חלוקה: 100% למטפל."
             : t?.split === "per_lesson"
               ? `חלוקה: על שיעור שהתקיים ${t.per_lesson_pay ?? 100} ₪ למדריך והשאר למרכז. ביטול מאוחר: הכול למרכז.`
-              : "חלוקה: על מפגש שהתקיים 260 ₪ למטפל והשאר למרכז. ביטול מאוחר: הכול למרכז. ביטול בזמן: ללא חיוב."}
+              : `חלוקה: על מפגש שהתקיים ${SPLIT_SHARE[t?.split ?? ""] ?? 260} ₪ למטפל והשאר למרכז. ביטול מאוחר: הכול למרכז. ביטול בזמן: ללא חיוב.`}
         </p>
       </Card>
     </AppShell>

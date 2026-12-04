@@ -41,7 +41,7 @@ export function AddTherapistForm() {
           </Field>
         ) : (
           <Field label="חלוקה">
-            <select name="split" defaultValue="split_260_90" className={inputClass + " bg-white"}>
+            <select name="split" defaultValue="split_190" className={inputClass + " bg-white"}>
               {Object.entries(SPLIT_LABEL)
                 .filter(([v]) => v !== "per_lesson")
                 .map(([v, l]) => (
@@ -53,6 +53,12 @@ export function AddTherapistForm() {
           </Field>
         )}
       </div>
+      {!instructor && (
+        <p className="text-[13px] text-muted">
+          חלוקה = כמה מקבל המטפל על כל מפגש שהתקיים, והשאר נשאר למרכז. ההפרש מחושב ממפגש של 350 ₪. במפגש מכרטיסייה של 10 (320 ₪)
+          למרכז נשאר 130 / 100 / 60 ₪. אפשר להעלות מטפל מדרגה בכל רגע מרשימת המטפלים. ביטול מאוחר: הכול למרכז.
+        </p>
+      )}
       {instructor && (
         <p className="text-[13px] text-muted">
           שיעור גלישה: 280 ₪ ללקוח. המדריך מקבל את הסכום שכאן על כל שיעור שהתקיים, והשאר נשאר למרכז. למדריך אין גישה
