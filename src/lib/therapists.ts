@@ -19,6 +19,15 @@ export const SPLIT_LABEL = {
 // Per held session: how much goes to the therapist (the center keeps the rest).
 export const SPLIT_SHARE: Partial<Record<string, number>> = { split_190: 190, split_220: 220, split_260_90: 260 };
 
+export type SplitStep = { therapist_id: string; split: string; from_date: string };
+
+// The tier in force on a day ("YYYY-MM-DD"), from the therapist's history.
+export function splitOn(history: SplitStep[], therapistId: string, fallback: string | undefined, day: string): string | undefined {
+  let best: SplitStep | undefined;
+  for (const h of history) if (h.therapist_id === therapistId && h.from_date <= day && (!best || h.from_date > best.from_date)) best = h;
+  return best?.split ?? fallback;
+}
+
 export function therapistShare(split: string | undefined, price: number, perLesson?: number | null): number {
   if (split === "full") return price;
   if (split === "per_lesson") return Math.min(perLesson ?? 100, price);

@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { dayKey } from "@/lib/time";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -62,15 +63,25 @@ export async function addTherapistAction(_: FormState, fd: FormData): Promise<Fo
 
 export async function updateTherapistAction(therapistId: string, fd: FormData) {
   const supabase = await createClient();
+  const { data: before } = await supabase.from("therapists").select("split").eq("id", therapistId).maybeSingle();
+  const split = pick(text(fd, "split"), SPLITS, "split_260_90");
   await supabase
     .from("therapists")
     .update({
       display_name: text(fd, "display_name") || undefined,
       business_status: pick(text(fd, "business_status"), STATUSES, "exempt"),
-      split: pick(text(fd, "split"), SPLITS, "split_260_90"),
       per_lesson_pay: fd.get("per_lesson_pay") ? Math.max(0, Math.round(Number(fd.get("per_lesson_pay")) || 0)) : null,
       is_active: fd.get("is_active") === "on",
     })
     .eq("id", therapistId);
+  // A new tier applies from the chosen date (earlier sessions keep the old one).
+  if (before && before.split !== split) {
+    const from = text(fd, "split_from");
+    await supabase.rpc("set_therapist_split", {
+      p_therapist: therapistId,
+      p_split: split,
+      p_from: /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : dayKey(new Date()),
+    });
+  }
   refresh();
 }
