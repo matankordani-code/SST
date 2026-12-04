@@ -334,18 +334,20 @@ function TimeGrid({
                       onClick={() => !justDragged.current && onEvent(ev)}
                       className={
                         "absolute select-none overflow-hidden text-start leading-tight shadow-sm [-webkit-touch-callout:none] " +
-                        (single ? "rounded-lg px-1.5 py-1 text-[12px] " : "rounded-md px-0.5 py-0.5 text-[10.5px] sm:px-1 sm:text-[11.5px] ") +
+                        (single ? "rounded-lg px-1.5 py-1 text-[12px] " : "rounded-md px-px py-0.5 text-[9.5px] leading-[1.15] sm:px-1 sm:text-[11.5px] ") +
                         look.className +
                         (drag?.ev.id === ev.id ? " opacity-40" : "")
                       }
                       style={{ ...look.style, top, height: h, insetInlineStart: `calc(${(lane / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)` }}
                       aria-label={`${ev.time} ${ev.title}${ev.status ? `, ${STATUS_LABEL[ev.status]}` : ""}`}
                     >
-                      <span className="block truncate font-semibold">
+                      {/* Week view: the whole name, wrapping onto a second line if needed
+                          (the time is clear from the row; it shows when there is room). */}
+                      <span className={"block font-semibold " + (single ? "truncate" : "whitespace-normal tracking-tight")}>
                         {ev.status === "held" ? "✓ " : ""}
                         {ev.title}
                       </span>
-                      <span className="block tabular-nums opacity-90">{ev.time}</span>
+                      {(single || h >= 34) && <span className="block tabular-nums opacity-90">{ev.time}</span>}
                       {ev.sub && h > 56 && single && <span className="block truncate opacity-90">{ev.sub}</span>}
                     </button>
                   );
