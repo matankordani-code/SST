@@ -85,7 +85,7 @@ begin
     for r in
       select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname = 'public' and p.prokind = 'f'
-         and pg_get_functiondef(p.oid) like '%' || v_pairs[i][1] || '%'
+         and p.prosrc like '%' || v_pairs[i][1] || '%'
     loop
       v_def := replace(pg_get_functiondef(r.oid), v_pairs[i][1], v_pairs[i][2]);
       execute v_def;
@@ -97,4 +97,4 @@ $$;
 -- Which functions now follow the tier history (for a quick check).
 select p.proname as updated_function
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
- where n.nspname = 'public' and pg_get_functiondef(p.oid) like '%split_at(t.id, t.split, s.starts_at)%';
+ where n.nspname = 'public' and p.prokind = 'f' and p.prosrc like '%split_at(t.id, t.split, s.starts_at)%';
