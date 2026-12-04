@@ -57,6 +57,16 @@ $$;
 revoke all on function public.set_therapist_split(uuid, text, date) from public;
 grant execute on function public.set_therapist_split(uuid, text, date) to authenticated;
 
+-- Gal moved from 260 to 190 on 4.12.2026 (before this history existed):
+-- 260 until the end of November, 190 from 1.12.2026 (December not yet settled).
+insert into public.therapist_split_history (therapist_id, split, from_date)
+select t.id, v.split::public.split_model, v.from_date
+  from public.therapists t
+  cross join (values ('split_260_90', date '2000-01-01'), ('split_190', date '2026-12-01')) as v(split, from_date)
+ where t.display_name = 'גל'
+   and not exists (select 1 from public.therapist_split_history h where h.therapist_id = t.id)
+on conflict do nothing;
+
 -- Every calculation that splits a session (settlement lines, income, the
 -- accountant export) now uses the tier on the session's date, not today's.
 do $$
