@@ -28,6 +28,7 @@ export type CalEvent = {
 type Panel = { kind: "none" } | { kind: "book"; day: string; time: string } | { kind: "event"; ev: CalEvent };
 
 const HOUR_PX = 52;
+const COMPACT_HOUR_PX = 38;
 const DAY_SHORT = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
 const DAY_LONG = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
@@ -184,13 +185,15 @@ function TimeGrid({
   // for a moment (so a normal swipe still scrolls), then move.
   const [drag, setDrag] = useState<{ ev: CalEvent; day: string; time: string } | null>(null);
   const justDragged = useRef(false);
-  const startH = Math.min(7, ...events.map((e) => Math.floor(mins(e.time) / 60)));
+  // Week: compact, so Sunday–Saturday and 8:00–21:00 fit on one screen.
+  const hourPx = single ? HOUR_PX : COMPACT_HOUR_PX;
+  const startH = Math.min(8, ...events.map((e) => Math.floor(mins(e.time) / 60)));
   const endH = Math.max(21, ...events.map((e) => Math.ceil((mins(e.time) + e.duration) / 60)));
   const hours = Array.from({ length: endH - startH }, (_, i) => startH + i);
-  const height = hours.length * HOUR_PX;
+  const height = hours.length * hourPx;
   const timeAt = (el: HTMLElement, clientY: number) => {
     const y = clientY - el.getBoundingClientRect().top;
-    const m = Math.max(0, Math.floor(((y / HOUR_PX) * 60) / 15) * 15);
+    const m = Math.max(0, Math.floor(((y / hourPx) * 60) / 15) * 15);
     return hhmm(Math.min(startH * 60 + m, endH * 60 - 15));
   };
 
@@ -261,20 +264,20 @@ function TimeGrid({
 
   return (
     <div ref={scroller} className={"overflow-x-auto rounded-xl border border-line bg-white " + (busy ? "opacity-60" : "")}>
-      <div className={single ? "" : "min-w-[680px]"}>
+      <div>
         {/* Day headers */}
         <div className="sticky top-0 z-10 flex border-b border-line bg-card">
-          <div className="sticky start-0 z-[6] w-12 shrink-0 bg-card" />
+          <div className={"sticky start-0 z-[6] shrink-0 bg-card " + (single ? "w-12" : "w-9")} />
           {dayList.map((d) => (
             <Link
               key={d}
               scroll={false}
               href={dayHref[d]}
               data-today={d === today ? "" : undefined}
-              className={"flex min-h-12 flex-1 flex-col items-center justify-center border-s border-line text-[13px] " + (d === today ? "text-primary" : "text-muted")}
+              className={"flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center border-s border-line text-[12px] " + (d === today ? "text-primary" : "text-muted")}
             >
               <span>{single ? DAY_LONG[weekday(d)] : DAY_SHORT[weekday(d)]}</span>
-              <span className={"grid size-7 place-items-center rounded-full text-[15px] font-semibold " + (d === today ? "bg-primary text-white" : "text-ink")}>
+              <span className={"grid place-items-center rounded-full font-semibold " + (single ? "size-7 text-[15px] " : "size-6 text-[13px] ") + (d === today ? "bg-primary text-white" : "text-ink")}>
                 {Number(d.slice(8, 10))}
               </span>
             </Link>
@@ -283,10 +286,10 @@ function TimeGrid({
 
         <div className="flex" style={{ height }}>
           {/* Hours */}
-          <div className="sticky start-0 z-[6] w-12 shrink-0 border-e border-line bg-white">
+          <div className={"sticky start-0 z-[6] shrink-0 border-e border-line bg-white " + (single ? "w-12" : "w-9")}>
             {hours.map((h, i) => (
-              <span key={h} className="absolute inset-x-0 block -translate-y-1/2 text-center text-[11px] tabular-nums text-muted" style={{ top: i * HOUR_PX }} dir="ltr">
-                {i > 0 ? `${String(h).padStart(2, "0")}:00` : ""}
+              <span key={h} className="absolute inset-x-0 block -translate-y-1/2 text-center text-[10.5px] tabular-nums text-muted" style={{ top: i * hourPx }} dir="ltr">
+                {i > 0 ? (single ? `${String(h).padStart(2, "0")}:00` : String(h)) : ""}
               </span>
             ))}
           </div>
@@ -297,9 +300,9 @@ function TimeGrid({
             return (
               <div
                 key={d}
-                className={"relative flex-1 cursor-pointer border-s border-line " + (d === today ? "bg-[#F6FAFB]" : "")}
+                className={"relative min-w-0 flex-1 cursor-pointer border-s border-line " + (d === today ? "bg-[#F6FAFB]" : "")}
                 style={{
-                  backgroundImage: `repeating-linear-gradient(to bottom, #EFE7D8 0 1px, transparent 1px ${HOUR_PX}px)`,
+                  backgroundImage: `repeating-linear-gradient(to bottom, #EFE7D8 0 1px, transparent 1px ${hourPx}px)`,
                 }}
                 onClick={(e) => {
                   if (e.target === e.currentTarget) onSlot(d, timeAt(e.currentTarget, e.clientY));
@@ -307,11 +310,11 @@ function TimeGrid({
                 data-day={d}
                 role="presentation"
               >
-                {d === today && <NowLine startH={startH} height={height} />}
+                {d === today && <NowLine startH={startH} height={height} hourPx={hourPx} />}
                 {drag && drag.day === d && (
                   <div
                     className="pointer-events-none absolute inset-x-0.5 z-20 rounded-lg border-2 border-dashed border-primary bg-primary/10 px-1.5 py-1 text-[12px] font-semibold text-primary"
-                    style={{ top: ((mins(drag.time) - startH * 60) / 60) * HOUR_PX, height: Math.max(22, (drag.ev.duration / 60) * HOUR_PX - 2) }}
+                    style={{ top: ((mins(drag.time) - startH * 60) / 60) * hourPx, height: Math.max(22, (drag.ev.duration / 60) * hourPx - 2) }}
                     aria-hidden="true"
                   >
                     {drag.time} · {drag.ev.title}
@@ -319,8 +322,8 @@ function TimeGrid({
                 )}
                 {dayEvents.map((ev) => {
                   const { lane, lanes: n } = lanes.get(ev.id) ?? { lane: 0, lanes: 1 };
-                  const top = ((mins(ev.time) - startH * 60) / 60) * HOUR_PX;
-                  const h = Math.max(22, (ev.duration / 60) * HOUR_PX - 2);
+                  const top = ((mins(ev.time) - startH * 60) / 60) * hourPx;
+                  const h = Math.max(18, (ev.duration / 60) * hourPx - 2);
                   const look = blockStyle(ev);
                   return (
                     <button
@@ -330,7 +333,8 @@ function TimeGrid({
                       onContextMenu={(e) => movable(ev) && e.preventDefault()}
                       onClick={() => !justDragged.current && onEvent(ev)}
                       className={
-                        "absolute select-none overflow-hidden rounded-lg px-1.5 py-1 text-start text-[12px] leading-tight shadow-sm [-webkit-touch-callout:none] " +
+                        "absolute select-none overflow-hidden text-start leading-tight shadow-sm [-webkit-touch-callout:none] " +
+                        (single ? "rounded-lg px-1.5 py-1 text-[12px] " : "rounded-md px-0.5 py-0.5 text-[10.5px] sm:px-1 sm:text-[11.5px] ") +
                         look.className +
                         (drag?.ev.id === ev.id ? " opacity-40" : "")
                       }
@@ -342,7 +346,7 @@ function TimeGrid({
                         {ev.title}
                       </span>
                       <span className="block tabular-nums opacity-90">{ev.time}</span>
-                      {ev.sub && h > 56 && <span className="block truncate opacity-90">{ev.sub}</span>}
+                      {ev.sub && h > 56 && single && <span className="block truncate opacity-90">{ev.sub}</span>}
                     </button>
                   );
                 })}
@@ -355,17 +359,17 @@ function TimeGrid({
   );
 }
 
-function NowLine({ startH, height }: { startH: number; height: number }) {
+function NowLine({ startH, height, hourPx }: { startH: number; height: number; hourPx: number }) {
   const [top, setTop] = useState<number | null>(null);
   useEffect(() => {
     const set = () => {
       const t = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
-      setTop(((mins(t) - startH * 60) / 60) * HOUR_PX);
+      setTop(((mins(t) - startH * 60) / 60) * hourPx);
     };
     set();
     const id = setInterval(set, 60_000);
     return () => clearInterval(id);
-  }, [startH]);
+  }, [startH, hourPx]);
   if (top === null || top < 0 || top > height) return null;
   return <div className="pointer-events-none absolute inset-x-0 z-[5] h-0.5 bg-[#C2683F]" style={{ top }} aria-hidden="true" />;
 }
